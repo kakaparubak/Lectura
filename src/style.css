@@ -1,0 +1,69 @@
+:root { font-family: 'Josefin Sans Variable', system-ui, sans-serif; color: #202a4a; background: #f9faff; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.board { position: fixed; inset: 0; }
+
+/* Dock Excalidraw's own tools without moving its canvas or slide overlay. */
+@media (min-width: 768px) and (min-height: 640px) {
+  .board .excalidraw:not(.excalidraw--mobile) .App-toolbar-container {
+    position: fixed;
+    inset: 72px auto auto 16px;
+  }
+  .board .excalidraw .App-toolbar > .Stack_horizontal {
+    grid-auto-flow: row;
+    grid-auto-rows: min-content;
+  }
+  .board .excalidraw .App-toolbar__divider {
+    width: 100%;
+    height: 1px;
+    margin: 3px 0;
+  }
+  .board .excalidraw .App-toolbar .HintViewer {
+    top: 0;
+    left: calc(100% + 8px);
+    width: 180px;
+    max-width: none;
+    margin: 0;
+    text-align: left;
+  }
+  .board .excalidraw .App-toolbar .dropdown-menu {
+    inset: auto auto 0 calc(100% + 8px);
+  }
+  .board .excalidraw .App-menu__left { left: 72px; }
+}
+
+.slides { position: fixed; inset: 8px 0 auto; z-index: 2; display: grid; justify-items: center; pointer-events: none; }
+@media (max-width: 767px), (max-height: 639px) {
+  .slides { top: 64px; } /* Clear Excalidraw's horizontal toolbar. */
+}
+.slides button, .upload, .slide-status { pointer-events: auto; }
+button, .upload { font: inherit; cursor: pointer; }
+.upload, .slide-controls, .slide-status { background: white; border: 1px solid #dce3f3; border-radius: 10px; padding: 6px 10px; box-shadow: 0 5px 20px #25366515; font-size: 13px; }
+.upload { position: relative; overflow: hidden; }
+.upload:focus-within { outline: 2px solid #435fe2; }
+.upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.carousel { position: relative; width: min(100%, 680px); height: clamp(70px, calc(13.5vw + 12px), 147px); pointer-events: none; --slide-width: clamp(110px, 24vw, 240px); --pitch: clamp(45px, 12vw, 122px); --edge-step: calc(var(--pitch) - var(--slide-width) * .12); }
+/* Space the exposed edges evenly, even as previews scale down. */
+.slide { --scale: 1; position: absolute; left: calc(50% + var(--offset) * var(--edge-step) + var(--side) * var(--slide-width) * (1 - var(--scale)) / 2); top: 50%; transform: translate(-50%, -50%) scale(var(--scale)); overflow: hidden; border-radius: 10px; border: 2px solid #e2e7f6; background: white; aspect-ratio: 16 / 9; padding: 0; width: var(--slide-width); box-shadow: 0 8px 24px #24366a22; }
+.slide canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.selected-0 { z-index: 3; border-color: #435fe2; }
+.selected-1 { --scale: .76; z-index: 2; opacity: .72; filter: blur(.4px); }
+.selected-2 { --scale: .62; z-index: 1; opacity: .48; filter: blur(1px); }
+.slide:focus-visible { opacity: 1; filter: none; outline: 2px solid #435fe2; z-index: 4; }
+.slide-number { position: absolute; bottom: 3px; right: 4px; padding: 1px 5px; border-radius: 5px; font-size: 10px; background: #fff; }
+.slide-controls { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; justify-content: center; margin: 0 8px; }
+.slide-controls button, .assistant header button, .simulation button { background: #f4f6ff; border: 1px solid #e2e7f6; color: inherit; border-radius: 6px; padding: 3px 7px; }
+.slide-controls .upload { padding: 3px 7px; border-radius: 6px; box-shadow: none; }
+.simulation { position: fixed; right: 18px; bottom: 12px; pointer-events: auto; }
+.simulation summary { list-style: none; display: grid; place-items: center; width: 30px; height: 30px; cursor: pointer; color: #5c6989; }
+.simulation summary::-webkit-details-marker { display: none; }
+.simulation summary, .simulation-panel { border: 1px solid #dce3f3; border-radius: 8px; background: white; box-shadow: 0 5px 20px #25366515; }
+.simulation-panel { position: absolute; right: 38px; bottom: 0; width: max-content; max-width: calc(100vw - 72px); padding: 8px; display: grid; gap: 6px; font-size: 12px; }
+.simulation:not([open]) .simulation-panel { display: none; }
+button:disabled { opacity: .5; cursor: default; }
+.ask, .assistant { position: fixed; right: 18px; bottom: 52px; z-index: 3; border-radius: 14px; box-shadow: 0 8px 24px #24366a22; }
+.ask { background: #435fe2; color: #fff; border: 0; padding: 12px 18px; }
+.assistant { width: min(320px, calc(100vw - 36px)); background: white; border: 1px solid #dce3f3; padding: 16px; }
+.assistant header { display: flex; align-items: center; justify-content: space-between; }
+.assistant h1 { margin: 0; font: 400 25px/1 'Instrument Serif', Georgia, serif; }
+.assistant p { margin: 12px 0 0; color: #4f5d7b; font-size: 14px; line-height: 1.5; }
