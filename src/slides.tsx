@@ -26,19 +26,20 @@ function Preview({ deck, page }: { deck: PDFDocumentProxy; page: number }) {
   return failed ? <span>Preview unavailable</span> : <canvas ref={canvasRef} aria-hidden="true" />;
 }
 
-export function Slides() {
-  const [file, setFile] = useState<File>();
-  const picker = <label className="upload">{file ? 'Change PDF' : 'Open lecture PDF'}<input type="file" aria-label="Open lecture PDF" accept="application/pdf,.pdf" onChange={event => {
+export function Slides({ sharedDeck }: { sharedDeck?: File }) {
+  const [localFile, setFile] = useState<File>();
+  const file = sharedDeck ?? localFile;
+  const picker = sharedDeck ? null : <label className="upload">{file ? 'Change PDF' : 'Open lecture PDF'}<input type="file" aria-label="Open lecture PDF" accept="application/pdf,.pdf" onChange={event => {
     const next = event.currentTarget.files?.[0];
     if (next) setFile(next);
     event.currentTarget.value = '';
   }} /></label>;
   return <section className="slides" aria-label="Lecture slides">
-    {file ? <Deck key={`${file.name}:${file.lastModified}:${file.size}`} file={file} picker={picker} /> : picker}
+    {file ? <Deck key={`${!!sharedDeck}:${file.name}:${file.lastModified}:${file.size}`} file={file} picker={picker} shared={!!sharedDeck} /> : picker}
   </section>;
 }
 
-function Deck({ file, picker }: { file: File; picker: React.ReactNode }) {
+function Deck({ file, picker, shared }: { file: File; picker: React.ReactNode; shared: boolean }) {
   const [deck, setDeck] = useState<PDFDocumentProxy>();
   const [failed, setFailed] = useState(false);
   const [viewing, setViewing] = useState(1);
@@ -60,21 +61,21 @@ function Deck({ file, picker }: { file: File; picker: React.ReactNode }) {
     <div className="carousel">
       {nearby.map(({ offset, page }) => page < 1 || page > deck.numPages ? null :
         <button type="button" className={`slide selected-${Math.abs(offset)}`} style={{ '--offset': offset, '--side': Math.sign(offset) } as React.CSSProperties}
-          key={page} aria-label={`Slide ${page}${page === live ? ', live' : ''}`} aria-current={offset === 0 ? 'page' : undefined}
+          key={page} aria-label={`Slide ${page}${!shared && page === live ? ', live' : ''}`} aria-current={offset === 0 ? 'page' : undefined}
           onClick={() => setViewing(page)}><Preview deck={deck} page={page} /><span className="slide-number">{page}</span></button>)}
     </div>
     <div className="slide-controls">
       <button type="button" aria-label="Previous slide" disabled={viewing === 1} onClick={() => setViewing(viewing - 1)}>‹</button>
       <button type="button" aria-label="Next slide" disabled={viewing === deck.numPages} onClick={() => setViewing(viewing + 1)}>›</button>
-      <button type="button" onClick={() => setViewing(live)} disabled={live === viewing}>Jump to live</button>
+      {!shared && <button type="button" onClick={() => setViewing(live)} disabled={live === viewing}>Jump to live</button>}
       {picker}
     </div>
-    <details className="simulation">
+    {!shared && <details className="simulation">
       <summary aria-label="Simulation controls" title="Simulation controls">⚙</summary>
       <div className="simulation-panel">
         <output aria-live="polite">Simulated live: {live}</output>
         <button type="button" onClick={() => setLive(page => Math.min(page + 1, deck.numPages))} disabled={live === deck.numPages}>Simulate lecturer advance</button>
       </div>
-    </details>
+    </details>}
   </>;
 }

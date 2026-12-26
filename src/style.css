@@ -67,3 +67,16 @@ button:disabled { opacity: .5; cursor: default; }
 .assistant header { display: flex; align-items: center; justify-content: space-between; }
 .assistant h1 { margin: 0; font: 400 25px/1 'Instrument Serif', Georgia, serif; }
 .assistant p { margin: 12px 0 0; color: #4f5d7b; font-size: 14px; line-height: 1.5; }
+.assistant { max-height: calc(100dvh - 70px); overflow: auto; }
+.assistant form { display: grid; gap: 8px; margin-top: 12px; font-size: 14px; }
+.assistant textarea { font: inherit; width: 100%; padding: 8px; border: 1px solid #acb8d3; border-radius: 8px; resize: vertical; }
+.assistant button { background: #f4f6ff; color: inherit; border: 1px solid #dce3f3; border-radius: 8px; padding: 6px 10px; }
+.arrow-review { border-top: 1px solid #dce3f3; margin-top: 8px; }
+.arrow-review button { margin-top: 8px; }
+.lecture-toggle { position: fixed; top: 16px; right: 80px; z-index: 5; }
+.lecture-panel { position: fixed; top: 58px; right: 18px; z-index: 5; width: min(300px, calc(100vw - 36px)); max-height: calc(100dvh - 76px); overflow: auto; padding: 16px; background: white; border: 1px solid #dce3f3; border-radius: 12px; box-shadow: 0 8px 24px #24366a22; }
+.lecture-panel form, .lecture-panel label, .lecture-current { display: grid; gap: 8px; }
+.lecture-panel h2 { margin: 0 0 12px; font: 400 26px 'Instrument Serif', Georgia, serif; }
+.lecture-panel input, .lecture-panel select { min-width: 0; font: inherit; }
+.lecture-panel button, .lecture-toggle { padding: 6px 10px; border: 1px solid #dce3f3; border-radius: 8px; background: #f4f6ff; color: inherit; }
+.lecture-panel ul { padding-left: 20px; }
