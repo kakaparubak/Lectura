@@ -7,8 +7,7 @@
       "dependencies": {
         "@earendil-works/pi-agent-core": "1.11.0",
         "@excalidraw/excalidraw": "0.18.1",
-        "@fontsource-variable/inter": "^6.0.0",
-        "@fontsource-variable/josefin-sans": "5.3.1",
+        "@fontsource-variable/manrope": "6.0.0",
         "@fontsource/instrument-serif": "5.3.1",
         "@supabase/supabase-js": "^2.121.0",
         "pdfjs-dist": "6.5.438",
@@ -108,9 +107,7 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@fontsource-variable/inter": ["@fontsource-variable/inter@6.0.0", "", {}, "sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng=="],
-
-    "@fontsource-variable/josefin-sans": ["@fontsource-variable/josefin-sans@5.3.1", "", {}, "sha512-in1p1bNjhPSb8rdSWbYJYI3HckP3y3PikPAxIWTaaRUUfB6Y4Tf1Iy1z7NFXAvkeyhYlfQTcFja7skENHpEAoQ=="],
+    "@fontsource-variable/manrope": ["@fontsource-variable/manrope@6.0.0", "", {}, "sha512-O4giCPekPifcPoOHtKctNVySRelMBhV90JWQr5hWvU/nwRndJ2vl18owMAxeGh4mn2FY2L4+nEyBKLt2wxm9nQ=="],
 
     "@fontsource/instrument-serif": ["@fontsource/instrument-serif@5.3.1", "", {}, "sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ=="],
 

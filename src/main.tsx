@@ -6,7 +6,7 @@ import { applyArrowProposal } from './arrow';
 import type { ArrowProposal } from './arrow';
 import '@excalidraw/excalidraw/index.css';
 import '@fontsource/instrument-serif';
-import '@fontsource-variable/josefin-sans';
+import '@fontsource-variable/manrope';
 import { Slides } from './slides';
 import { Lectures, LecturerWorkspace } from './lectures';
 import './style.css';
