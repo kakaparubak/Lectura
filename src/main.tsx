@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useState, useEffect } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw';
@@ -6,12 +6,26 @@ import { applyArrowProposal } from './arrow';
 import type { ArrowProposal } from './arrow';
 import '@excalidraw/excalidraw/index.css';
 import '@fontsource/instrument-serif';
-import '@fontsource-variable/josefin-sans';
+import '@fontsource-variable/manrope';
 import { Slides } from './slides';
-import { Lectures } from './lectures';
+import { Lectures, LecturerWorkspace } from './lectures';
 import './style.css';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
+
+const suggestions = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
+
+function useViewedSlide() {
+  const [page, setPage] = useState('');
+  useEffect(() => {
+    const read = () => setPage(document.querySelector('.slide[aria-current="page"] .slide-number')?.textContent ?? '');
+    const observer = new MutationObserver(read);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
+    read();
+    return () => observer.disconnect();
+  }, []);
+  return page;
+}
 
 function App() {
   const [sharedDeck, setSharedDeck] = useState<File>();
@@ -21,6 +35,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [review, setReview] = useState<{ snapshot: Parameters<typeof applyArrowProposal>[1]; proposal: ArrowProposal }>();
+  const slide = useViewedSlide();
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,23 +80,35 @@ function App() {
     </div>
     <Slides sharedDeck={sharedDeck} />
     <Lectures onDeck={setSharedDeck} />
+    
     {assistantOpen ? <aside className="assistant" aria-labelledby="assistant-title">
-      <header><h1 id="assistant-title">Lectura assistant</h1><button type="button" aria-label="Close assistant" onClick={() => setAssistantOpen(false)}>×</button></header>
-      <p>Private test: select one arrow and ask Pi to reverse it. Only the question and selected arrow’s ID and arrowheads are sent.</p>
+      <header>
+        <div><h1 id="assistant-title">✦ AI Assistant</h1><span>Private to you</span></div>
+        <button type="button" aria-label="Close assistant" onClick={() => setAssistantOpen(false)}>×</button>
+      </header>
+      <div className="assistant-body">
+        {slide && <span className="chip">Slide {slide.padStart(2, '0')}</span>}
+        <p className="message">Which step do you want to go over? Select an arrow on your board, then ask about it.</p>
+        <div className="suggestions">
+          {suggestions.map(text => <button className="chip" type="button" key={text} onClick={() => setQuestion(text)}>{text}</button>)}
+        </div>
+        <p className="note">Private test: Pi can only reverse a selected arrow. Only your question and that arrow’s ID and arrowheads are sent.</p>
+        <p role="status">{status}</p>
+        {review && <div className="arrow-review">
+          <p>{review.proposal.message}</p>
+          <p>Preview: swap the selected arrow’s start and end arrowheads.</p>
+          <button type="button" onClick={accept}>Accept edit</button>{' '}
+          <button type="button" onClick={() => { setReview(undefined); setStatus('Proposal dismissed.'); }}>Dismiss</button>
+        </div>}
+      </div>
       <form onSubmit={ask}>
-        <label htmlFor="arrow-question">Question about the selected arrow</label>
-        <textarea id="arrow-question" value={question} maxLength={500} onChange={event => setQuestion(event.target.value)} placeholder="Reverse this arrow" rows={2} />
-        <button type="submit" disabled={busy || !question.trim()}>Send to Pi</button>
+        <textarea aria-label="Question for the assistant" value={question} maxLength={500} rows={1} placeholder="Ask about this slide…"
+          onChange={event => setQuestion(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+        <button type="submit" aria-label="Send to Pi" disabled={busy || !question.trim()}>↑</button>
       </form>
-      <p role="status">{status}</p>
-      {review && <div className="arrow-review">
-        <p>{review.proposal.message}</p>
-        <p>Preview: swap the selected arrow’s start and end arrowheads.</p>
-        <button type="button" onClick={accept}>Accept edit</button>{' '}
-        <button type="button" onClick={() => { setReview(undefined); setStatus('Proposal dismissed.'); }}>Dismiss</button>
-      </div>}
-    </aside> : <button className="ask" type="button" onClick={() => setAssistantOpen(true)}>Ask AI</button>}
+    </aside> : <button className="ask" type="button" onClick={() => setAssistantOpen(true)}>✦ Ask AI</button>}
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>{location.hash === '#lecturer' ? <LecturerWorkspace /> : <App />}</StrictMode>);
