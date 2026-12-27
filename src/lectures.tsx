@@ -1,5 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useEffect, useRef } from 'react';
+import type { ComponentProps } from 'react';
+import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 type Lecture = { id: string; title: string; closed_at: string | null; code?: string | null };
 
@@ -85,4 +91,178 @@ export function Lectures({ onDeck }: { onDeck: (file?: File) => void }) {
       {error && <p role="alert">{error}</p>}
     </aside>
   </>;
+}
+
+
+// TAMBAHAN 2: halaman dosen (Lecturer Workspace)
+GlobalWorkerOptions.workerSrc = pdfWorker;
+type Api = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
+type Zoom = ReturnType<Api['getAppState']>['zoom']['value'];
+
+const tools = [['selection', '↖', 'Select'], ['freedraw', '✎', 'Draw'], ['eraser', '⌫', 'Erase'], ['rectangle', '□', 'Rectangle'], ['text', 'T', 'Text'], ['ellipse', '○', 'Ellipse'], ['arrow', '↗', 'Arrow']] as const;
+// Sample data: the backend has no question endpoint yet.
+const samples = [5, 7, 6].map((slide, i) => ({ id: i, slide, time: i ? '10:34 AM' : '10:33 AM', text: 'Apa maksud dari preorder, inorder, dan postorder?', done: false }));
+const tabs = ['All', 'From This Slide', 'Resolved'] as const;
+
+function Page({ deck, page }: { deck: PDFDocumentProxy; page: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let task: RenderTask | undefined;
+    void deck.getPage(page).then(slide => {
+      const canvas = ref.current;
+      if (cancelled || !canvas) return;
+      const viewport = slide.getViewport({ scale: 1500 / slide.getViewport({ scale: 1 }).width });
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      task = slide.render({ canvas, viewport });
+      return task.promise;
+    }).catch(() => undefined);
+    return () => { cancelled = true; task?.cancel(); };
+  }, [deck, page]);
+  return <canvas ref={ref} />;
+}
+
+export function LecturerWorkspace() {
+  const [file, setFile] = useState<File>();
+  const [deck, setDeck] = useState<PDFDocumentProxy>();
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
+  const [board, setBoard] = useState<Api>();
+  const [tool, setTool] = useState('selection');
+  const [zoom, setZoom] = useState(1);
+  const [seconds, setSeconds] = useState(0);
+  const [questions, setQuestions] = useState(samples);
+  const [tab, setTab] = useState<(typeof tabs)[number]>('All');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [queueOpen, setQueueOpen] = useState(true);
+  const notes = useRef(new Map<number, ReturnType<Api['getSceneElements']>>());
+  const shown = useRef(1);
+  const slideLayer = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(value => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    setDeck(undefined); setError(''); setPage(1);
+    notes.current.clear(); shown.current = 1;
+    board?.updateScene({ elements: [] });
+    if (!file) return;
+    let cancelled = false;
+    let task: ReturnType<typeof getDocument> | undefined;
+    void file.arrayBuffer().then(data => {
+      if (cancelled) return;
+      task = getDocument({ data: new Uint8Array(data) });
+      return task.promise;
+    }).then(pdf => { if (!cancelled && pdf) setDeck(pdf); }).catch(() => { if (!cancelled) setError('Could not open this PDF.'); });
+    return () => { cancelled = true; void task?.destroy().catch(() => undefined); };
+  }, [file, board]);
+
+  // Each slide keeps its own annotations.
+  function go(next: number) {
+    if (!board || !deck || next < 1 || next > deck.numPages || next === shown.current) return;
+    notes.current.set(shown.current, board.getSceneElements());
+    board.updateScene({ elements: notes.current.get(next) ?? [], captureUpdate: CaptureUpdateAction.NEVER });
+    board.history.clear();
+    shown.current = next;
+    setPage(next);
+  }
+
+  function changeZoom(step: number) {
+    if (!board) return;
+    const { zoom, scrollX, scrollY, width, height } = board.getAppState();
+    const value = Math.min(3, Math.max(0.5, Math.round((zoom.value + step) * 10) / 10));
+    board.updateScene({ appState: { zoom: { value: value as Zoom },
+      scrollX: scrollX + width / 2 / value - width / 2 / zoom.value,
+      scrollY: scrollY + height / 2 / value - height / 2 / zoom.value } });
+  }
+
+  const open = questions.filter(q => !q.done);
+  const visible = questions.filter(q => tab === 'Resolved' ? q.done : !q.done && (tab === 'All' || q.slide === page));
+  const activeId = visible.find(q => q.id === selected)?.id ?? visible[0]?.id;
+  const clock = [seconds / 3600, seconds / 60 % 60, seconds % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
+
+  return <main className="lecturer" aria-label="Lectura lecturer workspace">
+    <nav className="lec-side">
+      <p className="lec-brand">Lectura</p>
+      <span className="lec-nav active">▶ Live Session</span>
+      <span className="lec-nav2">▥ Analytics</span>
+      <span className="lec-nav2">⚙ Settings</span>
+      <div className="lec-session"><small>Live session</small>{file ? file.name.replace(/\.pdf$/i, '') : 'No lecture yet'}</div>
+      <div className="lec-class">● LQ01<br />Data Structures<small>30 students (sample)</small></div>
+      <button type="button" className="lec-end" onClick={() => {
+        const toggle = document.querySelector<HTMLButtonElement>('.lecture-toggle');
+        if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+      }}>□ End Class</button>
+    </nav>
+
+    <section className="lec-carousel" aria-label="Slides">
+      {deck && <>
+        <button type="button" className="lec-arrow" aria-label="Previous slide" disabled={page === 1} onClick={() => go(page - 1)}>‹</button>
+        {[-2, -1, 0, 1, 2].map(offset => {
+          const n = page + offset;
+          return <div className="lec-slot" key={offset}>{n >= 1 && n <= deck.numPages &&
+            <button type="button" className={`lec-thumb d${Math.abs(offset)}`} aria-label={`Slide ${n}`} onClick={() => go(n)}><Page key={n} deck={deck} page={n} /></button>}
+            {offset === 0 && <span className="lec-live">● LIVE {String(page).padStart(2, '0')}</span>}</div>;
+        })}
+        <button type="button" className="lec-arrow" aria-label="Next slide" disabled={page === deck.numPages} onClick={() => go(page + 1)}>›</button>
+      </>}
+    </section>
+
+    <section className="lec-stage" aria-label="Slide and whiteboard">
+      <div className="lec-page" ref={slideLayer}>{deck && <Page key={page} deck={deck} page={page} />}</div>
+      <div className="lec-draw">
+        <Excalidraw excalidrawAPI={setBoard} initialData={{ appState: { viewBackgroundColor: 'transparent' } }}
+          onChange={(_, state) => {
+            setTool(state.activeTool.type); setZoom(state.zoom.value);
+            const z = state.zoom.value;
+            const limit = (scroll: number, size: number) => {
+              const spare = size - size * z;
+              return Math.min(Math.max(scroll * z, Math.min(0, spare) - 40), Math.max(0, spare) + 40) / z;
+            };
+            const x = limit(state.scrollX, state.width), y = limit(state.scrollY, state.height);
+            if (Math.abs(x - state.scrollX) > 0.5 || Math.abs(y - state.scrollY) > 0.5) {
+              board?.updateScene({ appState: { scrollX: x, scrollY: y } });
+              return;
+            }
+            if (slideLayer.current) slideLayer.current.style.transform = `translate(${state.scrollX * state.zoom.value}px, ${state.scrollY * state.zoom.value}px) scale(${state.zoom.value})`;
+          }} />
+      </div>
+      {!deck && <label className="lec-empty">{error || (file ? 'Opening PDF…' : 'Open a lecture PDF')}<input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>}
+      <div className="lec-tools" role="toolbar" aria-label="Whiteboard tools">
+        {tools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
+      </div>
+      <div className="lec-zoom">
+        <button type="button" aria-label="Zoom out" onClick={() => changeZoom(-0.1)}>−</button>
+        <output>{Math.round(zoom * 100)}%</output>
+        <button type="button" aria-label="Zoom in" onClick={() => changeZoom(0.1)}>+</button>
+      </div>
+    </section>
+
+    <aside className="lec-right">
+      <p className="lec-clock">◷ {clock}</p>
+      <div className="lec-queue">
+        <header><h2>Question Queue</h2><span>● {open.length} new</span>
+          <button type="button" aria-label="Collapse question queue" aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}>{queueOpen ? '⌃' : '⌄'}</button></header>
+        {queueOpen && <>
+          <div className="lec-tabs">{tabs.map(name => <button type="button" key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}{name === 'All' && ` (${open.length})`}</button>)}</div>
+          <div className="lec-list">
+              {visible.map(q => <article key={q.id} className={!q.done && activeId === q.id ? 'active' : ''} onClick={() => setSelected(q.id)}>
+                <button type="button" className="lec-question" onClick={() => setSelected(q.id)}><span>Slide {q.slide}</span>{q.time}<strong>{q.text}</strong>Anonymous Student</button>
+                {!q.done && activeId === q.id && <div className="lec-actions" onClick={e => e.stopPropagation()}>
+                  <button type="button" onClick={() => go(q.slide)}>Review question</button>
+                  <button type="button" onClick={() => { setQuestions(list => [...list.filter(x => x.id !== q.id), q]); setSelected(null); }}>Answer later</button>
+                  <button type="button" onClick={() => setQuestions(list => list.map(x => x.id === q.id ? { ...x, done: !x.done } : x))}>Mark answered</button>
+                </div>}
+              </article>)}
+              {visible.length === 0 && <p>{tab === 'From This Slide' ? 'No question from this slide' : 'No questions here.'}</p>}
+          </div>
+          <div className="lec-insight"><b>AI Insight (sample)</b>Several students are asking about traversal orders.</div>
+        </>}
+      </div>
+    </aside>
+    <Lectures onDeck={setFile} />
+  </main>;
 }
