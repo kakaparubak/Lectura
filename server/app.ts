@@ -2,18 +2,23 @@ import { Agent } from '@earendil-works/pi-agent-core';
 import type { ArrowContext, ArrowRequest } from '../src/arrow';
 import { handleLecture } from './lectures';
 import type { LectureConfig } from './lectures';
+import { createSessionsHandler } from './sessions';
+import type { SessionsConfig } from './sessions';
 
 type Propose = (input: ArrowRequest, signal: AbortSignal) => Promise<unknown>;
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const head = (value: unknown): value is string | null => value === null || (typeof value === 'string' && /^[a-z-]{1,32}$/i.test(value));
 
-export function createHandler(propose?: Propose, lectures?: LectureConfig) {
+export function createHandler(propose?: Propose, lectures?: LectureConfig, sessions?: SessionsConfig) {
   let busy = false;
+  const handleSessions = sessions && createSessionsHandler(sessions);
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/api/lectures' || url.pathname.startsWith('/api/lectures/')) {
+      const path = url.pathname.slice('/api/lectures'.length);
+      if (handleSessions) return handleSessions(request, path);
       if (!lectures) return Response.json({ error: 'Lecture storage is not configured.' }, { status: 503 });
-      return handleLecture(request, url.pathname.slice('/api/lectures'.length), lectures);
+      return handleLecture(request, path, lectures);
     }
     if (request.method === 'GET' && url.pathname === '/api/health') {
       return Response.json({ app: 'Lectura', runtime: typeof Agent === 'function' ? 'pi' : 'unavailable', modelConfigured: !!propose });

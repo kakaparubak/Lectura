@@ -6,6 +6,10 @@ import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { AccountLectures, accountSessionsEnabled } from './account-lectures';
+import { useLiveSession, useSessionDeck } from './live-session';
+import type { Connection, LiveSession } from './live-session';
+import { LecturerQuestions } from './discussion';
 
 import type { LiveState } from '../server/lectures';
 
@@ -13,7 +17,7 @@ export type LectureDeck = { id: string; file: File; live: LiveState; readLive: (
 
 type Lecture = { id: string; title: string; closed_at: string | null; code?: string | null };
 
-export function Lectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, closedAt: string) => void }) {
+function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, closedAt: string) => void }) {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState('student');
   const [key, setKey] = useState('');
@@ -105,6 +109,17 @@ export function Lectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
 }
 
 
+
+export function Lectures({ onDeck, onEnded, onSession, lecturerView, connection, closed }: {
+  onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, at: string) => void;
+  onSession: (session?: LiveSession) => void; lecturerView?: boolean; connection?: Connection;
+  closed?: { id: string; at: string };
+}) {
+  return accountSessionsEnabled
+    ? <AccountLectures onSession={onSession} lecturerView={lecturerView} connection={connection} closed={closed} />
+    : <PrivateLectures onDeck={onDeck} onEnded={onEnded} />;
+}
+
 // TAMBAHAN 2: halaman dosen (Lecturer Workspace)
 GlobalWorkerOptions.workerSrc = pdfWorker;
 type Api = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
@@ -115,9 +130,12 @@ const tools = [['selection', '↖', 'Select'], ['freedraw', '✎', 'Draw'], ['er
 const samples = [5, 7, 6].map((slide, i) => ({ id: i, slide, time: i ? '10:34 AM' : '10:33 AM', text: 'Apa maksud dari preorder, inorder, dan postorder?', done: false }));
 const tabs = ['All', 'From This Slide', 'Resolved'] as const;
 
-function Page({ deck, page }: { deck: PDFDocumentProxy; page: number }) {
+function Page({ deck, page, preview = false }: { deck: PDFDocumentProxy; page: number; preview?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
+    setFailed(false);
     let cancelled = false;
     let task: RenderTask | undefined;
     void deck.getPage(page).then(slide => {
@@ -128,22 +146,30 @@ function Page({ deck, page }: { deck: PDFDocumentProxy; page: number }) {
       canvas.height = viewport.height;
       task = slide.render({ canvas, viewport });
       return task.promise;
-    }).catch(() => undefined);
+    }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; task?.cancel(); };
-  }, [deck, page]);
-  return <canvas ref={ref} />;
+  }, [deck, page, retry]);
+  return <><canvas ref={ref} hidden={failed} />{failed && <span role={preview ? undefined : 'alert'}>Could not render slide {page}.
+    {!preview && <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button>}</span>}</>;
 }
 
 export function LecturerWorkspace() {
-  const [localFile, setFile] = useState<File>();
-  const [session, setSession] = useState<LectureDeck>();
-  const file = session?.file ?? localFile;
-  const startingPage = session?.live.page ?? 1;
-  const [syncError, setSyncError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [deck, setDeck] = useState<PDFDocumentProxy>();
+  const [file, setFile] = useState<File>();
+  const [privateDeck, setPrivateDeck] = useState<LectureDeck>();
+  const [privateBusy, setPrivateBusy] = useState(false);
+  const [privateError, setPrivateError] = useState('');
+  const [session, setSession] = useState<LiveSession>();
+  const live = useLiveSession(session);
+  const liveDeck = live.position?.decks.find(deck => deck.id === live.position?.deck_id);
+  const opened = useSessionDeck(session, liveDeck);
+  const presenting = !!session;
+  const activeFile = presenting ? opened.file : privateDeck?.file ?? file;
+  const [parsed, setParsed] = useState<{ file: File; pdf: PDFDocumentProxy }>();
+  const deck = parsed?.file === activeFile ? parsed?.pdf : undefined;
   const [error, setError] = useState('');
-  const [page, setPage] = useState(1);
+  const [localPage, setPage] = useState(1);
+  const page = live.position?.page ?? localPage;
+  const canPresent = !presenting ? !privateBusy && !privateDeck?.live.closed_at : (!!live.position && !live.position.closed_at && live.connection === 'connected' && !live.writing);
   const [board, setBoard] = useState<Api>();
   const [tool, setTool] = useState('selection');
   const [zoom, setZoom] = useState(1);
@@ -153,6 +179,8 @@ export function LecturerWorkspace() {
   const [selected, setSelected] = useState<number | null>(null);
   const [queueOpen, setQueueOpen] = useState(true);
   const notes = useRef(new Map<number, ReturnType<Api['getSceneElements']>>());
+  const liveNotes = useRef(new Map<string, ReturnType<Api['getSceneElements']>>());
+  const liveShown = useRef<{ session: string; slide: string } | undefined>(undefined);
   const shown = useRef(1);
   const slideLayer = useRef<HTMLDivElement>(null);
 
@@ -161,43 +189,60 @@ export function LecturerWorkspace() {
     return () => clearInterval(timer);
   }, []);
 
+  const initialPage = privateDeck?.live.page ?? 1;
   useEffect(() => {
-    setDeck(undefined); setError(''); setSyncError(''); setPage(startingPage);
-    notes.current.clear(); shown.current = startingPage;
-    board?.updateScene({ elements: [] });
-    if (!file) return;
+    setParsed(undefined); setError('');
+    if (!presenting) {
+      setPage(initialPage); setPrivateError('');
+      notes.current.clear(); shown.current = initialPage;
+      board?.updateScene({ elements: [] });
+    }
+    if (!activeFile) return;
     let cancelled = false;
     let task: ReturnType<typeof getDocument> | undefined;
-    void file.arrayBuffer().then(data => {
+    void activeFile.arrayBuffer().then(data => {
       if (cancelled) return;
       task = getDocument({ data: new Uint8Array(data) });
       return task.promise;
-    }).then(pdf => { if (!cancelled && pdf) setDeck(pdf); }).catch(() => { if (!cancelled) setError('Could not open this PDF.'); });
+    }).then(pdf => { if (!cancelled && pdf) setParsed({ file: activeFile, pdf }); }).catch(() => { if (!cancelled) setError('Could not open this PDF.'); });
     return () => { cancelled = true; void task?.destroy().catch(() => undefined); };
-  }, [file, board, startingPage]);
+  }, [activeFile, board, presenting, initialPage]);
+
+  const sessionId = session?.id;
+  const slide = liveDeck && `${liveDeck.id}:${page}`;
+  useEffect(() => {
+    if (!accountSessionsEnabled || !board) return;
+    const previous = liveShown.current;
+    if (previous?.session === sessionId && previous?.slide === slide) return;
+    if (previous && previous.session === sessionId) liveNotes.current.set(previous.slide, board.getSceneElements());
+    else liveNotes.current.clear();
+    liveShown.current = sessionId && slide ? { session: sessionId, slide } : undefined;
+    board.updateScene({ elements: (slide && liveNotes.current.get(slide)) || [], captureUpdate: CaptureUpdateAction.NEVER });
+    board.history.clear();
+  }, [board, sessionId, slide]);
 
   // Each slide keeps its own annotations.
+  async function privateMutation(action: () => Promise<unknown>) {
+    setPrivateBusy(true); setPrivateError('');
+    try { await action(); return true; }
+    catch { setPrivateError('Could not update the shared lecture. Check your connection and retry.'); return false; }
+    finally { setPrivateBusy(false); }
+  }
+
   async function go(next: number) {
-    if (!board || !deck || saving || session?.live.closed_at || next < 1 || next > deck.numPages || next === shown.current) return;
-    if (session) {
-      setSaving(true); setSyncError('');
-      try { await session.advance(next); }
-      catch { setSyncError('Could not sync the slide. Check your connection and try again.'); return; }
-      finally { setSaving(false); }
+    if (presenting) {
+      if (canPresent && liveDeck && next >= 1 && next <= liveDeck.page_count && next !== page) {
+        void live.setLive({ deck_id: liveDeck.id, page: next });
+      }
+      return;
     }
+    if (!board || !deck || !canPresent || next < 1 || next > deck.numPages || next === shown.current) return;
+    if (privateDeck && !await privateMutation(() => privateDeck.advance(next))) return;
     notes.current.set(shown.current, board.getSceneElements());
     board.updateScene({ elements: notes.current.get(next) ?? [], captureUpdate: CaptureUpdateAction.NEVER });
     board.history.clear();
     shown.current = next;
     setPage(next);
-  }
-
-  async function endClass() {
-    if (!session || session.live.closed_at || saving) return;
-    setSaving(true); setSyncError('');
-    try { await session.end(); }
-    catch { setSyncError('Could not end the class. Check your connection and try again.'); }
-    finally { setSaving(false); }
   }
 
   function changeZoom(step: number) {
@@ -220,23 +265,27 @@ export function LecturerWorkspace() {
       <span className="lec-nav active">▶ Live Session</span>
       <span className="lec-nav2">▥ Analytics</span>
       <span className="lec-nav2">⚙ Settings</span>
-      <div className="lec-session"><small>Live session</small>{file ? file.name.replace(/\.pdf$/i, '') : 'No lecture yet'}</div>
-      <div className="lec-class">● LQ01<br />Data Structures<small>30 students (sample)</small></div>
-      <button type="button" className="lec-end" disabled={!session || saving || !!session.live.closed_at} onClick={endClass}>□ End Class</button>
-      {session?.live.closed_at && <p role="status">Class ended</p>}
-      {syncError && <p role="alert">{syncError}</p>}
+      <div className="lec-session"><small>Live session</small>{activeFile ? activeFile.name.replace(/\.pdf$/i, '') : 'No lecture yet'}</div>
+      {!accountSessionsEnabled && <div className="lec-class">● LQ01<br />Data Structures<small>30 students (sample)</small></div>}
+      <button type="button" className="lec-end" onClick={() => {
+        if (privateDeck) { if (canPresent && window.confirm('End this lecture permanently?')) void privateMutation(privateDeck.end); return; }
+        const toggle = document.querySelector<HTMLButtonElement>('.lecture-toggle');
+        if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+      }}>{accountSessionsEnabled ? 'Manage session' : '□ End Class'}</button>
+      {privateDeck?.live.closed_at && <p role="status">Class ended</p>}
+      {privateError && <p role="alert">{privateError}</p>}
     </nav>
 
     <section className="lec-carousel" aria-label="Slides">
       {deck && <>
-        <button type="button" className="lec-arrow" aria-label="Previous slide" disabled={saving || !!session?.live.closed_at || page === 1} onClick={() => go(page - 1)}>‹</button>
+        <button type="button" className="lec-arrow" aria-label="Previous slide" disabled={!canPresent || page === 1} onClick={() => go(page - 1)}>‹</button>
         {[-2, -1, 0, 1, 2].map(offset => {
           const n = page + offset;
           return <div className="lec-slot" key={offset}>{n >= 1 && n <= deck.numPages &&
-            <button type="button" disabled={saving || !!session?.live.closed_at} className={`lec-thumb d${Math.abs(offset)}`} aria-label={`Slide ${n}`} onClick={() => go(n)}><Page key={n} deck={deck} page={n} /></button>}
-            {offset === 0 && <span className="lec-live">● {session?.live.closed_at ? 'ENDED' : session ? 'LIVE' : 'PREVIEW'} {String(page).padStart(2, '0')}</span>}</div>;
+            <button type="button" className={`lec-thumb d${Math.abs(offset)}`} aria-label={`Slide ${n}`} aria-current={offset === 0 ? 'page' : undefined} disabled={!canPresent} onClick={() => go(n)}><Page key={n} deck={deck} page={n} preview /></button>}
+            {offset === 0 && (!accountSessionsEnabled || (live.connection === 'connected' && !live.position?.closed_at)) && <span className="lec-live">● LIVE {String(page).padStart(2, '0')}</span>}</div>;
         })}
-        <button type="button" className="lec-arrow" aria-label="Next slide" disabled={saving || !!session?.live.closed_at || page === deck.numPages} onClick={() => go(page + 1)}>›</button>
+        <button type="button" className="lec-arrow" aria-label="Next slide" disabled={!canPresent || page === deck.numPages} onClick={() => go(page + 1)}>›</button>
       </>}
     </section>
 
@@ -259,7 +308,10 @@ export function LecturerWorkspace() {
             if (slideLayer.current) slideLayer.current.style.transform = `translate(${state.scrollX * state.zoom.value}px, ${state.scrollY * state.zoom.value}px) scale(${state.zoom.value})`;
           }} />
       </div>
-      {!deck && <label className="lec-empty">{error || (file ? 'Opening PDF…' : 'Open a lecture PDF')}<input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>}
+      {!deck && (presenting ? <div className="lec-empty" role="status">
+        {opened.error ?? (error || (live.connection === 'unavailable' ? 'Session unavailable.' : 'Opening lecture slides…'))}
+        {opened.error && <button onClick={opened.retry}>Retry</button>}
+      </div> : <label className="lec-empty">{error || (file ? 'Opening PDF…' : 'Open a lecture PDF')}<input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0])} /></label>)}
       <div className="lec-tools" role="toolbar" aria-label="Whiteboard tools">
         {tools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
       </div>
@@ -272,7 +324,17 @@ export function LecturerWorkspace() {
 
     <aside className="lec-right">
       <p className="lec-clock">◷ {clock}</p>
-      <div className="lec-queue">
+      {session && <div className="lec-queue live-presenter-controls">
+        {live.position && <label>Live deck <select aria-label="Live deck" value={live.position.deck_id} disabled={!canPresent} onChange={event => {
+          void live.setLive({ deck_id: event.currentTarget.value, page: 1 });
+        }}>{live.position.decks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+        <output>{live.position?.closed_at ? 'Ended' : live.connection === 'connected' ? `LIVE · Slide ${page}` :
+          live.connection === 'reconnecting' ? `Reconnecting${liveDeck ? ` · Last known: ${liveDeck.name} · Slide ${page}` : ''}` :
+            live.connection === 'unavailable' ? 'Session unavailable' : 'Connecting…'}</output>
+        {live.writeError && <p role="alert">{live.writeError}</p>}
+      </div>}
+      {session && <LecturerQuestions key={session.id} session={session} decks={live.position?.decks ?? []} ended={!!live.position?.closed_at} />}
+      {!accountSessionsEnabled && <div className="lec-queue">
         <header><h2>Question Queue</h2><span>● {open.length} new</span>
           <button type="button" aria-label="Collapse question queue" aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}>{queueOpen ? '⌃' : '⌄'}</button></header>
         {queueOpen && <>
@@ -281,7 +343,7 @@ export function LecturerWorkspace() {
               {visible.map(q => <article key={q.id} className={!q.done && activeId === q.id ? 'active' : ''} onClick={() => setSelected(q.id)}>
                 <button type="button" className="lec-question" onClick={() => setSelected(q.id)}><span>Slide {q.slide}</span>{q.time}<strong>{q.text}</strong>Anonymous Student</button>
                 {!q.done && activeId === q.id && <div className="lec-actions" onClick={e => e.stopPropagation()}>
-                  <button type="button" disabled={!!session} title={session ? 'Sample questions are not available in a shared session' : undefined} onClick={() => go(q.slide)}>Review question</button>
+                  <button type="button" disabled={!!privateDeck} onClick={() => go(q.slide)}>Review question</button>
                   <button type="button" onClick={() => { setQuestions(list => [...list.filter(x => x.id !== q.id), q]); setSelected(null); }}>Answer later</button>
                   <button type="button" onClick={() => setQuestions(list => list.map(x => x.id === q.id ? { ...x, done: !x.done } : x))}>Mark answered</button>
                 </div>}
@@ -290,8 +352,9 @@ export function LecturerWorkspace() {
           </div>
           <div className="lec-insight"><b>AI Insight (sample)</b>Several students are asking about traversal orders.</div>
         </>}
-      </div>
+      </div>}
     </aside>
-    <Lectures onDeck={setSession} onEnded={(id, closedAt) => setSession(current => current?.id === id ? { ...current, live: { ...current.live, closed_at: closedAt } } : current)} />
+    <Lectures onDeck={setPrivateDeck} onEnded={(id, at) => setPrivateDeck(current => current?.id === id ? { ...current, live: { ...current.live, closed_at: at } } : current)} onSession={setSession} lecturerView connection={live.connection}
+      closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined} />
   </main>;
 }

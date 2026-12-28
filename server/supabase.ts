@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { Lecture, LectureConfig, LectureStore, LiveState } from './lectures';
 
 const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const bucketName = 'lectura-decks';
+export const bucketName = 'lectura-decks';
+export const newCode = () => Array.from({ length: 6 }, () => chars[randomInt(chars.length)]).join('');
 
 export function createSupabaseStore(url: string, key: string): LectureStore {
   const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
@@ -20,7 +21,7 @@ export function createSupabaseStore(url: string, key: string): LectureStore {
       const { error: uploadError } = await bucket.upload(path, deck, { contentType: 'application/pdf', upsert: false });
       if (uploadError) throw uploadError;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const code = Array.from({ length: 6 }, () => chars[randomInt(chars.length)]).join('');
+        const code = newCode();
         const { data, error } = await db.from('lectura_lectures').insert({ id, title, code }).select('id,title,code,closed_at').single();
         if (!error) return data as Lecture;
         if (error.code === '23505') continue;

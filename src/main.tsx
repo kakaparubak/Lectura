@@ -10,6 +10,10 @@ import '@fontsource-variable/manrope';
 import { Slides } from './slides';
 import { Lectures, LecturerWorkspace } from './lectures';
 import type { LectureDeck } from './lectures';
+import { SessionSlides } from './slides';
+import { accountSessionsEnabled } from './account-lectures';
+import { useLiveSession } from './live-session';
+import type { LiveSession } from './live-session';
 import './style.css';
 import './student-workspace.css';
 import { ArrowUpRight, Circle, Eraser, MousePointer2, Pencil, Square, Type } from 'lucide-react';
@@ -53,6 +57,9 @@ function SlideInk({ page }: { page: number }) {
 
 function App() {
   const [sharedDeck, setSharedDeck] = useState<LectureDeck>();
+  const [session, setSession] = useState<LiveSession>();
+  const live = useLiveSession(session);
+  const boardKey = live.connection === 'unavailable' ? 'unavailable' : session?.id ?? 'local';
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [board, setBoard] = useState<ExcalidrawImperativeAPI>();
   const [tool, setTool] = useState('selection');
@@ -104,23 +111,25 @@ function App() {
   return <main className="student" aria-label="Lectura student workspace">
     <nav className="student-nav" aria-label="Student navigation">
       <div className="student-brand">Lectura</div>
-      <Lectures onDeck={setSharedDeck} />
+      <Lectures onDeck={setSharedDeck} onSession={setSession} connection={live.connection}
+        closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined} />
       <button className="student-nav-link" type="button" disabled>Analytics</button>
       <button className="student-nav-link" type="button" disabled>Settings</button>
-      <div className="student-session"><small>{sharedDeck ? 'Session' : 'Student workspace'}</small><strong>{sharedDeck ? sharedDeck.file.name.replace(/\.pdf$/i, '') : 'No class joined'}</strong></div>
+      <div className="student-session"><small>{session || sharedDeck ? 'Session' : 'Student workspace'}</small><strong>{session?.title ?? sharedDeck?.file.name.replace(/\.pdf$/i, '') ?? 'No class joined'}</strong></div>
       {sharedDeck && <button className="student-leave" type="button" onClick={() => setSharedDeck(undefined)}>Leave Class</button>}
     </nav>
     <header className="student-header">
-      <Slides key={sharedDeck?.id ?? 'local'} sharedDeck={sharedDeck} stage={slideStage} onViewed={setSlide} />
-      <div className="student-actions" aria-label="Help">
-        <button type="button" aria-expanded={asking} onClick={() => { setAsking(!asking); setAssistantOpen(false); }}>Ask Lecturer</button>
-        <button type="button" aria-expanded={assistantOpen} onClick={() => { setAssistantOpen(open => !open); setAsking(false); }}>✦ Ask AI</button>
-      </div>
+      {session ? <SessionSlides key={session.id} session={session} position={live.position} connection={live.connection} stage={slideStage} />
+        : <Slides key={sharedDeck?.id ?? 'local'} sharedDeck={sharedDeck} stage={slideStage} onViewed={setSlide} />}
+      {!accountSessionsEnabled && <div className="student-actions" aria-label="Help">
+        <button type="button" disabled title="Not connected in this preview">Ask Lecturer</button>
+        <button type="button" aria-expanded={assistantOpen} onClick={() => setAssistantOpen(open => !open)}>✦ Ask AI</button>
+      </div>}
     </header>
     <div className={`student-content${assistantOpen || asking ? ' assistant-open' : ''}`}>
     <div className="student-stage">
       <div className="board" aria-label="Whiteboard">
-        <Excalidraw excalidrawAPI={setBoard} onChange={(_, state) => setTool(state.activeTool.type)} />
+        <Excalidraw key={boardKey} excalidrawAPI={setBoard} onChange={(_, state) => setTool(state.activeTool.type)} />
         <div className="student-board-tools" role="toolbar" aria-label="Whiteboard tools">
           {boardTools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
         </div>
@@ -160,4 +169,4 @@ function App() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{location.hash === '#lecturer' ? <LecturerWorkspace /> : <App />}</StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>{(location.hash === '#lecturer' || (accountSessionsEnabled && new URLSearchParams(location.search).get('workspace') === 'lecturer')) ? <LecturerWorkspace /> : <App />}</StrictMode>);
