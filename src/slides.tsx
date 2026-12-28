@@ -83,8 +83,9 @@ export function SessionSlides({ session, position, connection, stage }: {
         ? `Ended · ${liveLabel}` : connection === 'reconnecting' ? (liveLabel ? `Reconnecting · Last known: ${liveLabel}` : 'Reconnecting…')
           : connected ? `LIVE · ${liveLabel}` : 'Connecting…'}</span>
     </div>
-  </section>{session.role === 'student' && position && connection !== 'unavailable' &&
-    <StudentDiscussion session={session} decks={position.decks} viewing={viewing} ended={!!position.closed_at} />}</>;
+  </section>{position && connection !== 'unavailable' && (session.role === 'student'
+    ? <StudentDiscussion session={session} decks={position.decks} viewing={viewing} ended={!!position.closed_at} />
+    : <p className="guest-question-note">Joined as Guest. Sign in as a Student to use Ask Lecturer.</p>)}</>;
 }
 
 function Deck({ file, picker, shared, stage, onViewed, controlled }: { file: File; picker?: React.ReactNode; shared?: LectureDeck; stage: HTMLDivElement | null; onViewed?: (page?: number) => void; controlled?: {page: number; change: (page: number) => void; live?: number} }) {
