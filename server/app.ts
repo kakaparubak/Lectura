@@ -4,19 +4,27 @@ import { handleLecture } from './lectures';
 import type { LectureConfig } from './lectures';
 import { createSessionsHandler } from './sessions';
 import type { SessionsConfig } from './sessions';
+import { createAuth } from './auth';
+import type { AuthConfig } from './auth';
 
 type Propose = (input: ArrowRequest, signal: AbortSignal) => Promise<unknown>;
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const head = (value: unknown): value is string | null => value === null || (typeof value === 'string' && /^[a-z-]{1,32}$/i.test(value));
 
-export function createHandler(propose?: Propose, lectures?: LectureConfig, sessions?: SessionsConfig) {
+export function createHandler(propose?: Propose, lectures?: LectureConfig, sessions?: SessionsConfig, authConfig?: AuthConfig) {
+  const auth = sessions && authConfig && createAuth(authConfig);
   let busy = false;
   const handleSessions = sessions && createSessionsHandler(sessions);
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (auth && url.pathname.startsWith('/api/auth/')) return auth.route(request, url.pathname);
     if (url.pathname === '/api/lectures' || url.pathname.startsWith('/api/lectures/')) {
       const path = url.pathname.slice('/api/lectures'.length);
-      if (handleSessions) return handleSessions(request, path);
+      if (handleSessions) {
+        const demo = request.headers.has('authorization') ? undefined : auth?.actor(request);
+        if (demo && request.method !== 'GET' && !auth?.allowsWrite(request)) return Response.json({ error: 'Open the configured Lectura site.' }, { status: 403 });
+        return handleSessions(request, path, demo);
+      }
       if (!lectures) return Response.json({ error: 'Lecture storage is not configured.' }, { status: 503 });
       return handleLecture(request, path, lectures);
     }

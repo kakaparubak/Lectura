@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import type { Session as AuthSession } from '@supabase/supabase-js';
 import type { Account } from '../server/session-identity';
 import type { Session } from '../server/sessions';
 import type { Connection, LiveSession } from './live-session';
-import { requestSession as request } from './session-api';
+import { requestSession as request, SessionError } from './session-api';
+import { COOKIE_SESSION, DemoSession } from './login';
 
 export const accountSessionsEnabled = import.meta.env.VITE_LECTURA_ACCOUNT_SESSIONS === '1';
 const authUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -13,6 +14,13 @@ const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const auth = accountSessionsEnabled && authUrl && publishableKey
   ? createClient(authUrl, publishableKey, { auth: { flowType: 'pkce' } }).auth
   : undefined;
+
+export const googleConfigured = !!auth;
+export async function hasGoogleSession() {
+  if (!auth) return false;
+  const { data } = await auth.getSession();
+  return !!data.session;
+}
 
 type GuestSession = { lecture: Session; token: string };
 
@@ -25,9 +33,12 @@ function inviteUrl(code: string) {
 export function AccountLectures({ onSession, lecturerView = false, connection, closed }: {
   onSession: (session?: LiveSession) => void; lecturerView?: boolean; connection?: Connection; closed?: { id: string; at: string };
 }) {
+  const demo = useContext(DemoSession);
+  const signedInEmail = demo?.user.email;
+  const expireDemo = demo?.expire;
   const rawInvite = new URLSearchParams(location.search).get('join')?.trim().toUpperCase() ?? '';
   const invite = /^[A-Z2-9]{6}$/.test(rawInvite) ? rawInvite : '';
-  const [open, setOpen] = useState(!!invite);
+  const [open, setOpen] = useState(!!invite || !!demo);
   const [authSession, setAuthSession] = useState<AuthSession | null>();
   const [roleChoice, setRoleChoice] = useState<'student' | 'lecturer'>(lecturerView ? 'lecturer' : 'student');
   const [account, setAccount] = useState<Account | null>();
@@ -38,20 +49,20 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [author, setAuthor] = useState<string>();
-  const token = authSession?.access_token;
+  const token = demo ? COOKIE_SESSION : authSession?.access_token;
   const viewGeneration = useRef(0);
   const recentGuest = useRef<{ code: string; token: string } | undefined>(undefined);
 
   useEffect(() => {
-    if (!auth) { setAuthSession(null); return; }
+    if (!auth || signedInEmail) { setAuthSession(null); return; }
     const { data } = auth.onAuthStateChange((event, session) => {
       setAuthSession(session);
       if (event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && session)) setOpen(true);
     });
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [signedInEmail]);
 
-  const userId = authSession?.user.id;
+  const userId = signedInEmail ?? authSession?.user.id;
   useEffect(() => {
     viewGeneration.current++;
     recentGuest.current = undefined;
@@ -73,9 +84,9 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
         const history: Session[] = await (await request('/history', token)).json();
         if (active) setItems(history);
       }
-    }).catch(cause => { if (active) { setAccount(undefined); setError(cause.message); } });
+    }).catch(cause => { if (active) { setAccount(undefined); setError(cause.message); if (cause instanceof SessionError && cause.status === 401) expireDemo?.(); } });
     return () => { active = false; };
-  }, [token]);
+  }, [token, expireDemo]);
 
   const activeId = guest?.lecture.id ?? selected?.id;
   const activeTitle = guest?.lecture.title ?? selected?.title;
@@ -99,7 +110,10 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setMessage('');
     try { await action(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not complete the request.'); }
+    catch (cause) {
+      if (cause instanceof SessionError && cause.status === 401 && demo) demo.expire();
+      else setError(cause instanceof Error ? cause.message : 'Could not complete the request.');
+    }
     finally { setBusy(false); }
   }
 
@@ -194,8 +208,8 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
     <aside id="lecture-panel" className="lecture-panel" aria-label="Lecture sessions" hidden={!open}>
       <h2>Lectures</h2>
       {inviteBlocked && <p role="status">This browser is signed in as {account.role === 'lecturer' ? 'Lecturer' : 'Admin'}. To join with code {invite}, open this invitation in a separate browser profile as a Student or Guest.</p>}
-      {authSession === undefined && <p role="status">Checking sign-in…</p>}
-      {authSession === null && !guest && <>
+      {!demo && authSession === undefined && <p role="status">Checking sign-in…</p>}
+      {!demo && authSession === null && !guest && <>
         {auth && <button type="button" disabled={busy} onClick={() => void run(signIn)}>Sign in with Google</button>}
         {!lecturerView && <form onSubmit={joinGuest}>{codeField}<button disabled={busy}>Join as Guest</button></form>}
       </>}
@@ -268,6 +282,7 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
         </li>)}</ul>}
       </>)}
       {token && <button disabled={busy} onClick={() => void run(async () => {
+        if (demo) { await demo.signOut(); return; }
         const result = await auth?.signOut({ scope: 'local' });
         if (result?.error) throw result.error;
       })}>Sign out</button>}

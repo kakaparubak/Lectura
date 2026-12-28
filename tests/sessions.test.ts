@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
+import type { AuthConfig } from '../server/auth';
 import { createHandler } from '../server/app';
 import type { Account, Guest } from '../server/session-identity';
-import { maxSessionDeckSize } from '../server/sessions';
+import { createSessionsHandler, maxSessionDeckSize } from '../server/sessions';
 import type { LiveUpdate, Session, SessionDeck, SessionsConfig } from '../server/sessions';
 import { newerPosition } from '../src/live-session';
 
@@ -132,7 +133,7 @@ function fixture() {
       method: body ? 'POST' : 'GET', headers, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     }));
   }
-  return { call, pageCount: () => uploadedPageCount };
+  return { call, config, pageCount: () => uploadedPageCount };
 }
 
 function pdfUpload(body: BlobPart | BlobPart[], name = 'slides.pdf') {
@@ -158,6 +159,38 @@ function onePagePdf() {
   const rows = offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
   return `${content}xref\n0 4\n0000000000 65535 f \n${rows}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
 }
+
+test('a verified cookie subject can read sessions without a browser bearer and cannot register roles', async () => {
+  const { config } = fixture();
+  const id = '00000000-0000-4000-8000-000000000123';
+  await config.identity.register(id, 'student');
+  const handler = createSessionsHandler(config);
+  const request = (method: string) => new Request('http://localhost/api/lectures/me', {method, headers:{'Content-Type':'application/json'}});
+  expect((await handler(request('GET'), '/me')).status).toBe(401);
+  expect(await (await handler(request('GET'), '/me', { id, role: 'student' })).json()).toEqual({id, role:'student'});
+  expect((await handler(request('POST'), '/register', { id, role: 'student' })).status).toBe(403);
+});
+
+test('demo login issues a secure cookie, enforces role and origin, and logs out', async () => {
+  const { config } = fixture();
+  const origin = 'https://preview.example';
+  const password = 'disposable test fixture';
+  const accounts: AuthConfig['accounts'] = [{ id: 'one', role: 'student', email:'one@example.test', hash: await Bun.password.hash(password, {algorithm:'argon2id',memoryCost:4096,timeCost:2}) }];
+  const handler = createHandler(undefined, undefined, config, {accounts, origin});
+  const call = (path: string, init?: RequestInit) => handler(new Request(origin + path, init));
+  const login = (pass: string, from = origin) => call('/api/auth/login', {method:'POST',headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify({email:accounts[0].email,password:pass,role:'lecturer'})});
+  expect((await login(password, 'https://other.example')).status).toBe(403);
+  expect((await login('wrong')).status).toBe(401);
+  const success = await login(password);
+  expect(await success.json()).toEqual({email:accounts[0].email,role:'student'});
+  const cookie = success.headers.get('set-cookie')!;
+  for (const value of ['Secure','HttpOnly','SameSite=Strict']) expect(cookie).toContain(value);
+  const Cookie = cookie.split(';')[0];
+  expect((await call('/api/lectures/history',{headers:{Cookie}})).status).toBe(200);
+  expect((await call('/api/lectures/join',{method:'POST',headers:{Cookie,Origin:'https://other.example'}})).status).toBe(403);
+  expect((await call('/api/auth/logout',{method:'POST',headers:{Cookie,Origin:origin}})).status).toBe(204);
+  expect((await call('/api/lectures/history',{headers:{Cookie}})).status).toBe(401);
+});
 
 test('account registration locks role and only Admin can approve a Lecturer', async () => {
   const { call, pageCount } = fixture();

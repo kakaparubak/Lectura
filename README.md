@@ -32,6 +32,12 @@ Restart the API and sign back in with the same test key to check persistence. Th
 
 Apply `supabase/migrations/202612270001_live_slide.sql` after the first migration. Use `/#lecturer` in the lecturer browser and `/` in a separate student browser. Create or reopen a shared lecture via **Lectures**; a PDF opened directly in the workspace is only a local preview. Once the lecturer closes the panel, their slide controls publish the page. Students join on the current page with Auto-follow on. Browsing manually turns it off; **Jump to live** does not change the toggle. The server retains the last published page if the lecturer disconnects. Reopen the same lecture from History after a reload. **End Class** closes it permanently and stops new joins, but students can keep using the saved PDF. Slide sync uses polling; presenter annotations are not broadcast or persisted.
 
+## Preset demo sign-in
+
+Account mode optionally exposes the Figma email/password login plus **Continue as Guest**. For a dedicated Supabase development project, run `bun scripts/provision-account-demo.ts /absolute/private/directory` once, then create the matching `public.lectura_accounts` rows as the database operator using the emitted IDs and roles. Approve only the lecturer (set `approved_at` alongside `approved`). This creates one lecturer and three students. The app uses server-side hashes in `accounts.json`, not the Supabase passwords; distribute `credentials.txt` privately and never commit either file.
+
+Set `LECTURA_DEMO_ACCOUNTS` to the absolute accounts file and `LECTURA_DEMO_ORIGIN` to the exact preview origin. Use HTTPS for a public preview. Existing Google and Guest authorization remain available through account mode. The demo session is a server-side cookie session, lasts up to eight hours, and is cleared by a server restart. Sign out under **Lectures**.
+
 ## Account sessions (P0 foundation)
 
 1. Use the Lectura development database. On a fresh database, apply the files in `supabase/migrations` in filename order. On an existing database, compare its migration history and current schema, then apply only the missing migrations. `202612270001_live_slide.sql` adds shared-key prototype sync. Account sessions use separate tables and a separate private bucket. Older prototype records keep their existing IDs and access through private mode. Account sessions created before the account live migration start at page 1 of their existing deck.

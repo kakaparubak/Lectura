@@ -74,7 +74,7 @@ export function createSessionsHandler({ identity, store, questions }: SessionsCo
   let guestWindow = 0;
   let guestAttempts = 0;
 
-  return async function handle(request: Request, path: string): Promise<Response> {
+  return async function handle(request: Request, path: string, demo?: { id: string; role: 'lecturer' | 'student' }): Promise<Response> {
     const { method } = request;
     const token = bearer(request);
     if (method === 'POST') {
@@ -96,9 +96,10 @@ export function createSessionsHandler({ identity, store, questions }: SessionsCo
         return lecture ? json({ lecture, token: guestKey }, 201) : missing();
       }
 
-      if (!token) return error(401, 'Sign in or join as Guest.');
-      const subject = guestToken.test(token) ? null : await identity.subject(token);
+      if (!token && !demo) return error(401, 'Sign in or join as Guest.');
+      const subject = token ? (guestToken.test(token) ? null : await identity.subject(token)) : demo!.id;
       if (method === 'POST' && path === '/register') {
+        if (demo) return error(403, 'Demo account roles are already assigned.');
         if (!subject) return error(401, 'Sign in with Google.');
         const body = await request.json().catch(() => null) as { role?: unknown } | null;
         if (body?.role !== 'student' && body?.role !== 'lecturer') return error(400, 'Choose Student or Lecturer.');
@@ -106,7 +107,8 @@ export function createSessionsHandler({ identity, store, questions }: SessionsCo
         return account.role === body.role ? json(account) : error(409, 'This account already has a different role.');
       }
 
-      const actor = subject ? await identity.account(subject) : guestToken.test(token) ? await identity.guest(token) : null;
+      const actor = subject ? await identity.account(subject) : token && guestToken.test(token) ? await identity.guest(token) : null;
+      if (demo && actor?.role !== demo.role) return error(403, 'Demo account is not configured.');
       if (method === 'GET' && path === '/me' && subject) return json(actor);
       if (!actor) return error(subject ? 403 : 401, subject ? 'Register a role first.' : 'Sign in or join as Guest.');
 

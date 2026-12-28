@@ -1,6 +1,7 @@
 import { StrictMode, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { SignInGate } from './login';
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw';
 import { applyArrowProposal } from './arrow';
 import type { ArrowProposal } from './arrow';
@@ -11,7 +12,7 @@ import { Slides } from './slides';
 import { Lectures, LecturerWorkspace } from './lectures';
 import type { LectureDeck } from './lectures';
 import { SessionSlides } from './slides';
-import { accountSessionsEnabled } from './account-lectures';
+import { accountSessionsEnabled, googleConfigured, hasGoogleSession } from './account-lectures';
 import { useLiveSession } from './live-session';
 import type { LiveSession } from './live-session';
 import './style.css';
@@ -169,4 +170,7 @@ function App() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{(location.hash === '#lecturer' || (accountSessionsEnabled && new URLSearchParams(location.search).get('workspace') === 'lecturer')) ? <LecturerWorkspace /> : <App />}</StrictMode>);
+const workspace = location.hash === '#lecturer' || (accountSessionsEnabled && new URLSearchParams(location.search).get('workspace') === 'lecturer') ? <LecturerWorkspace /> : <App />;
+createRoot(document.getElementById('root')!).render(<StrictMode>{accountSessionsEnabled
+  ? <SignInGate legacy={workspace} hasGoogleSession={hasGoogleSession} googleConfigured={googleConfigured} workspace={user => user.role === 'lecturer' ? <LecturerWorkspace /> : <App />} />
+  : workspace}</StrictMode>);
