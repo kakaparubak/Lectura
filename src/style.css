@@ -54,6 +54,35 @@ button, .upload { font: inherit; cursor: pointer; }
 .slide-controls { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; justify-content: center; margin: 0 8px; }
 .slide-controls button, .simulation button { background: #f4f6ff; border: 1px solid #e2e7f6; color: inherit; border-radius: 6px; padding: 3px 7px; }
 .slide-controls .upload { padding: 3px 7px; border-radius: 6px; box-shadow: none; }
+.live-controls { pointer-events: auto; margin-top: 5px; max-width: calc(100vw - 24px); }
+.live-controls label { display: flex; align-items: center; gap: 5px; }
+.live-controls select, .live-presenter-controls select { font: inherit; max-width: min(240px, 45vw); }
+.live-status { font-size: 12px; font-weight: 600; color: #235b53; overflow-wrap: anywhere; }
+.slide-live { position: absolute; top: 5px; right: 5px; background: #e7f8f2; color: #235b53; border-radius: 12px; padding: 2px 6px; font-size: 10px; font-weight: 700; }
+.live-presenter-controls label { display: grid; align-items: start; gap: 6px; }
+.question-toggle { position: fixed; left: 88px; bottom: 30px; z-index: 4; background: #f4f6ff; border: 1px solid #dce3f3; border-radius: 10px; padding: 8px 12px; }
+.assistant.question-panel { z-index: 6; }
+.question-panel h2, .lecturer-questions h2 { font: 400 26px 'Instrument Serif', Georgia, serif; margin: 0; }
+.question-content { overflow: auto; min-height: 0; padding: 12px; }
+.question-form { display: grid; gap: 8px; }
+.question-form label { display: grid; gap: 4px; }
+.question-form label:has(input[type=checkbox]) { display: flex; align-items: center; }
+.question-form textarea { min-height: 70px; width: 100%; font: inherit; }
+.question-content article { border-top: 1px solid #dce3f3; padding: 9px 0; }
+.question-content article p, .lecturer-questions article p, .projector article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.question-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.lecturer-questions { margin-top: 10px; overflow: auto; }
+.question-page { position: relative; }
+.question-page canvas { display: block; width: 100%; height: auto; background: white; }
+.lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lasso.editable { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.lasso polygon { fill: #ffe46f55; stroke: #c48300; stroke-width: 2px; }
+.projector-body { margin: 0; background: #151923; color: #fff; }
+.projector { min-height: 100dvh; padding: 16px; display: grid; align-content: start; justify-items: center; gap: 12px; background: #151923; color: #fff; }
+.projector header { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; }
+.projector .question-preview { width: min(100%, 72vw, 1200px); }
+.projector .question-page { width: min(100%, calc(72dvh * var(--slide-ratio))); margin-inline: auto; }
+.projector article { width: min(100%, 80ch); text-align: center; font-size: 1.2rem; }
 .simulation { position: fixed; right: 18px; bottom: 12px; pointer-events: auto; }
 .simulation summary { list-style: none; display: grid; place-items: center; width: 30px; height: 30px; cursor: pointer; color: #5c6989; }
 .simulation summary::-webkit-details-marker { display: none; }
@@ -75,9 +104,11 @@ button:disabled { opacity: .5; cursor: default; }
 .assistant p:empty { display: none; }
 .assistant .message { width: 100%; padding: 12px 13px; border-radius: 13px; background: #f5f6ff; }
 .assistant .note { color: var(--muted); font-size: 11px; line-height: 1.5; }
-.assistant form { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; }
-.assistant textarea { flex: 1; min-width: 0; border: 0; resize: none; padding: 8px 6px; font: inherit; font-size: 13px; color: inherit; }
-.assistant form button { width: 40px; height: 39px; border: 0; border-radius: 11px; background: var(--blue); color: white; font-size: 19px; }
+.assistant > form { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; }
+.assistant > form textarea { flex: 1; min-width: 0; border: 0; resize: none; padding: 8px 6px; font: inherit; font-size: 13px; color: inherit; }
+.assistant > form button { width: 40px; height: 39px; border: 0; border-radius: 11px; background: var(--blue); color: white; font-size: 19px; }
+.question-form textarea { padding: 6px 8px; border: 1px solid #dce3f3; border-radius: 8px; resize: vertical; }
+.question-panel .question-form button, .question-actions button, .lecturer-questions .question-form button { background: #f4f6ff; color: inherit; border: 1px solid #dce3f3; border-radius: 7px; padding: 5px 8px; }
 .arrow-review { border-top: 1px solid var(--line); padding-top: 10px; }
 .arrow-review button { margin-top: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: inherit; }
 .lecture-toggle { position: fixed; top: 16px; right: 80px; z-index: 5; }
