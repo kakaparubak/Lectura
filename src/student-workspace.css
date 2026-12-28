@@ -107,3 +107,56 @@
   .student .carousel { --pitch: clamp(32px, 9vw, 82px); }
   .student-content.assistant-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 1fr) minmax(330px, auto); }
 }
+@media (min-width: 721px) {
+  .student-header,
+  .student-content { grid-area: 1 / 2 / 3 / 3; }
+
+  .student-content { margin-bottom: 56px; }
+
+  .student-header {
+    align-self: stretch;
+    align-content: start;
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .student-header button,
+  .student-header label { pointer-events: auto; }
+
+  .student .student-actions { position: absolute; bottom: 0; left: 0; margin: 0; }
+  .student-actions button { white-space: nowrap; }
+
+  .student .assistant { position: relative; inset: auto; z-index: 3; }
+
+  .student:has(.assistant-open) .student-header {
+    margin-right: calc(max(255px, 34%) + 22px);
+  }
+
+  .student:has(.assistant-open) .carousel {
+    --slide-width: 220px;
+    --pitch: 110px;
+  }
+
+  .student .student-slide-detail button {
+    position: absolute;
+    right: 0px;
+    bottom: -56px;
+    width: auto;
+    padding: 0 20px;
+  }
+}
+
+.student:has(.assistant-open) .student-carousel-row {
+  width: min(100%, 782px) !important;
+  margin-inline: auto;
+}
+
+.student:has(.student-slide-detail) .carousel { height: 100px; --slide-width: 170px; --pitch: 90px; }
+
+.student .student-slide-detail { gap: 0; }
+.student .student-slide-detail canvas { box-shadow: none; }
+
+.slide-ink { position: absolute; inset: 0; z-index: 3; visibility: hidden; border-radius: 22px; overflow: hidden; }
+.student-slide-layer:not(:empty) ~ .slide-ink { visibility: visible; }
+.slide-ink .layer-ui__wrapper, .slide-ink .App-bottom-bar { display: none; }
+.slide-ink .student-board-tools { z-index: 10; bottom: 16px; }

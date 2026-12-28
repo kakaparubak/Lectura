@@ -1,7 +1,7 @@
 :root { font-family: 'Manrope Variable', system-ui, sans-serif; color: #202a4a; background: #f9faff; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.board { position: fixed; inset: 0; }
+.board { position: fixed; inset: 160px 80px 30px; border-radius: 20px; overflow: hidden; }
 
 /* Dock Excalidraw's own tools without moving its canvas or slide overlay. */
 @media (min-width: 768px) and (min-height: 640px) {

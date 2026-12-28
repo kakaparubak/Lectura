@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw';
@@ -18,6 +18,29 @@ type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Exca
 const boardTools = [['selection', '↖', 'Select'], ['freedraw', '✎', 'Draw'], ['rectangle', '□', 'Rectangle'], ['text', 'T', 'Text'], ['ellipse', '○', 'Ellipse'], ['arrow', '↗', 'Arrow']] as const;
 
 const suggestions = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
+
+function SlideInk({ page }: { page: number }) {
+  const [api, setApi] = useState<ExcalidrawImperativeAPI>();
+  const [tool, setTool] = useState('selection');
+  const notes = useRef(new Map<number, ReturnType<ExcalidrawImperativeAPI['getSceneElements']>>());
+  const tools = [...boardTools, ['eraser', '⌫', 'Erase'] as const];
+
+  return <div className="slide-ink">
+    <Excalidraw key={page} excalidrawAPI={setApi}
+      initialData={{ elements: notes.current.get(page) ?? [], appState: { viewBackgroundColor: 'transparent' } }}
+      onChange={(elements, state) => {
+        notes.current.set(page, elements);
+        setTool(state.activeTool.type);
+        
+        if (state.scrollX || state.scrollY || state.zoom.value !== 1) {
+          api?.updateScene({ appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 as typeof state.zoom.value } } });
+        }
+      }} />
+    <div className="student-board-tools" role="toolbar" aria-label="Slide drawing tools">
+      {tools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} onClick={() => api?.setActiveTool({ type: name })}>{icon}</button>)}
+    </div>
+  </div>;
+}
 
 function App() {
   const [sharedDeck, setSharedDeck] = useState<LectureDeck>();
@@ -93,6 +116,7 @@ function App() {
         </div>
       </div>
       <div ref={setSlideStage} className="student-slide-layer" />
+      <SlideInk key={sharedDeck?.id ?? 'local'} page={slide ?? 1} />
     </div>
     {assistantOpen && <aside className="assistant" aria-labelledby="assistant-title">
       <header>
