@@ -89,7 +89,7 @@
 .student-slide-detail { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
 .student-slide-detail canvas { width: 100%; height: 100%; object-fit: contain; border-radius: 20px; background: white; box-shadow: var(--student-shadow); }
 .student-slide-detail button { width: 100%; min-height: 40px; }
-.student .assistant { position: static; align-self: stretch; width: auto; height: auto; max-height: none; min-height: 0; background: var(--student-glass); border-color: var(--student-border); box-shadow: var(--student-shadow); }
+.student .assistant:not(.question-panel) { position: static; align-self: stretch; width: auto; height: auto; max-height: none; min-height: 0; background: var(--student-glass); border-color: var(--student-border); box-shadow: var(--student-shadow); }
 .student .assistant header, .student .assistant form, .student .assistant .message { background: #fbfdffe0; }
 .student .assistant form button { background: #2c426a; }
 .student :is(button, input, textarea):focus-visible { outline: 2px solid #205c72; outline-offset: 2px; }

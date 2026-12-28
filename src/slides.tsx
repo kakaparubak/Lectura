@@ -4,6 +4,10 @@ import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { LectureDeck } from './lectures';
+import type { LivePosition } from '../server/sessions';
+import type { Connection, LiveSession, SlidePosition } from './live-session';
+import { useSessionDeck } from './live-session';
+import { StudentDiscussion } from './discussion';
 
 GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -41,7 +45,49 @@ export function Slides({ sharedDeck, stage, onViewed }: { sharedDeck?: LectureDe
   </section>;
 }
 
-function Deck({ file, picker, shared, stage, onViewed }: { file: File; picker: React.ReactNode; shared?: LectureDeck; stage: HTMLDivElement | null; onViewed: (page?: number) => void }) {
+export function SessionSlides({ session, position, connection, stage }: {
+  session: LiveSession; position?: LivePosition; connection: Connection; stage: HTMLDivElement | null;
+}) {
+  const [follow, setFollow] = useState(true);
+  const [selection, setSelection] = useState<SlidePosition>();
+  const viewing = follow ? position : selection;
+  const deck = position?.decks.find(item => item.id === viewing?.deck_id);
+  const liveDeck = position?.decks.find(item => item.id === position.deck_id);
+  const opened = useSessionDeck(connection === 'unavailable' ? undefined : session, deck);
+  const connected = connection === 'connected' && !!position && !position.closed_at;
+
+  function navigate(next: SlidePosition) {
+    setSelection(next);
+    setFollow(false);
+  }
+
+  const liveLabel = position && `${liveDeck?.name ?? 'Deck'} · Slide ${position.page}`;
+  return <><section className="slides" aria-label="Lecture slides">
+    {opened.file && viewing && deck && <Deck key={deck.id} file={opened.file} stage={stage}
+      controlled={{ page: viewing.page, change: page => navigate({ deck_id: deck.id, page }),
+        live: connected && position.deck_id === deck.id ? position.page : undefined }} />}
+    {deck && !opened.file && (opened.error ? <p className="slide-status" role="alert">{opened.error} <button onClick={opened.retry}>Retry</button></p> : <p className="slide-status" role="status">Opening {deck.name}…</p>)}
+    <div className="slide-controls live-controls">
+      {position && <label>Deck <select aria-label="Viewing deck" value={deck?.id ?? ''} onChange={event => navigate({ deck_id: event.currentTarget.value, page: 1 })}>
+        {position.decks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>}
+      <label><input type="checkbox" checked={follow} disabled={!position || !!position.closed_at} onChange={event => {
+        if (!position) return;
+        setSelection({ deck_id: position.deck_id, page: position.page });
+        setFollow(event.currentTarget.checked);
+      }} /> Auto-follow</label>
+      <button type="button" disabled={!connected || (viewing?.deck_id === position.deck_id && viewing.page === position.page)} onClick={() => {
+        if (position) setSelection({ deck_id: position.deck_id, page: position.page });
+      }}>Jump to Live</button>
+      <span role="status" className="live-status">{connection === 'unavailable' ? 'Session ended or unavailable' : position?.closed_at
+        ? `Ended · ${liveLabel}` : connection === 'reconnecting' ? (liveLabel ? `Reconnecting · Last known: ${liveLabel}` : 'Reconnecting…')
+          : connected ? `LIVE · ${liveLabel}` : 'Connecting…'}</span>
+    </div>
+  </section>{session.role === 'student' && position && connection !== 'unavailable' &&
+    <StudentDiscussion session={session} decks={position.decks} viewing={viewing} ended={!!position.closed_at} />}</>;
+}
+
+function Deck({ file, picker, shared, stage, onViewed, controlled }: { file: File; picker?: React.ReactNode; shared?: LectureDeck; stage: HTMLDivElement | null; onViewed?: (page?: number) => void; controlled?: {page: number; change: (page: number) => void; live?: number} }) {
   const [deck, setDeck] = useState<PDFDocumentProxy>();
   const [failed, setFailed] = useState(false);
   const [manualPage, setManualPage] = useState(shared?.live.page ?? 1);
@@ -50,12 +96,12 @@ function Deck({ file, picker, shared, stage, onViewed }: { file: File; picker: R
   const [following, setFollowing] = useState(!!shared && !shared.live.closed_at);
   const [stale, setStale] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const live = liveState?.page ?? simulatedLive;
-  const viewing = Math.min(following ? live : manualPage, deck?.numPages ?? Infinity);
-  const jumpPage = Math.min(live, deck?.numPages ?? Infinity);
+  const live = controlled ? controlled.live : liveState?.page ?? simulatedLive;
+  const viewing = Math.min(controlled?.page ?? (following ? live ?? 1 : manualPage), deck?.numPages ?? Infinity);
+  const jumpPage = Math.min(live ?? 1, deck?.numPages ?? Infinity);
   const readLive = shared?.readLive;
   const ended = !!liveState?.closed_at;
-  useEffect(() => { onViewed(deck ? viewing : undefined); return () => onViewed(undefined); }, [deck, viewing, onViewed]);
+  useEffect(() => { onViewed?.(deck ? viewing : undefined); return () => onViewed?.(undefined); }, [deck, viewing, onViewed]);
   useEffect(() => {
     if (!readLive || ended) return;
     const controller = new AbortController();
@@ -77,6 +123,7 @@ function Deck({ file, picker, shared, stage, onViewed }: { file: File; picker: R
   }, [readLive, ended]);
   function browse(page: number) {
     if (page === viewing) return;
+    if (controlled) { controlled.change(page); return; }
     setFollowing(false);
     setManualPage(page);
   }
@@ -105,7 +152,7 @@ function Deck({ file, picker, shared, stage, onViewed }: { file: File; picker: R
       <button className="student-page-arrow" type="button" aria-label="Next slide" disabled={viewing === deck.numPages} onClick={() => browse(viewing + 1)}>›</button>
     </div>
     <div className="slide-controls">
-      {!ended && <button type="button" onClick={() => setManualPage(jumpPage)} disabled={jumpPage === viewing}>Jump to live</button>}
+      {!controlled && !ended && <button type="button" onClick={() => setManualPage(jumpPage)} disabled={jumpPage === viewing}>Jump to live</button>}
       {shared && !ended && <label className="follow-control"><input type="checkbox" checked={following} onChange={e => { setManualPage(viewing); setFollowing(e.target.checked); }} /> Auto-follow</label>}
       {shared && <output aria-live="polite">{ended ? 'Class ended' : `Live slide: ${live}`}</output>}
       {stale && <small>Reconnecting…</small>}
@@ -115,7 +162,7 @@ function Deck({ file, picker, shared, stage, onViewed }: { file: File; picker: R
       <Preview key={viewing} deck={deck} page={viewing} width={1500} />
       <button type="button" onClick={() => setExpanded(false)}>Back to whiteboard</button>
     </section>, stage)}
-    {!shared && <details className="simulation">
+    {!shared && !controlled && <details className="simulation">
       <summary aria-label="Simulation controls" title="Simulation controls">⚙</summary>
       <div className="simulation-panel">
         <output aria-live="polite">Simulated live: {live}</output>
