@@ -2,12 +2,15 @@ import { timingSafeEqual } from 'node:crypto';
 
 export type Actor = 'lecturer' | 'student';
 export type Lecture = { id: string; title: string; closed_at: string | null; code?: string };
+export type LiveState = { page: number; closed_at: string | null };
 export interface LectureStore {
   create(title: string, deck: File): Promise<Lecture>;
   join(actor: Actor, code: string): Promise<Lecture | null>;
   history(actor: Actor): Promise<Lecture[]>;
   close(id: string): Promise<Lecture | null>;
   deck(actor: Actor, id: string): Promise<Response | null>;
+  live(actor: Actor, id: string): Promise<LiveState | null>;
+  setLive(id: string, page: number): Promise<LiveState | null>;
 }
 export type LectureConfig = { lecturerToken: string; studentToken: string; store: LectureStore };
 export const maxDeckSize = 5 * 1024 * 1024;
@@ -39,7 +42,19 @@ export async function handleLecture(request: Request, path: string, config: Lect
       const lecture = await store.join(actor, code);
       return lecture ? Response.json(lecture) : error(404, 'This code is invalid or the lecture has ended.');
     }
-    const match = path.match(/^\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\/(close|deck)$/i);
+    const match = path.match(/^\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\/(close|deck|live)$/i);
+    if (match?.[2] === 'live' && request.method === 'GET') {
+      const live = await store.live(actor, match[1]);
+      return live ? Response.json(live, { headers: { 'Cache-Control': 'private, no-store' } }) : error(404, 'Lecture not found.');
+    }
+    if (match?.[2] === 'live' && request.method === 'PUT') {
+      if (actor !== 'lecturer') return error(403, 'Only the lecturer can change the live slide.');
+      const body = await request.json().catch(() => null) as { page?: unknown } | null;
+      const page = body?.page;
+      if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 2147483647) return error(400, 'Invalid slide number.');
+      const live = await store.setLive(match[1], page);
+      return live ? Response.json(live) : error(409, 'The lecture is no longer active.');
+    }
     if (match?.[2] === 'close' && request.method === 'POST') {
       if (actor !== 'lecturer') return error(403, 'Only the lecturer can close a lecture.');
       const lecture = await store.close(match[1]);

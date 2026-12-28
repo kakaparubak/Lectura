@@ -14,6 +14,7 @@ test('lecture routes require a fixed test account and restrict lecturer actions'
     async join() { return lecture; }, async history() { return [lecture]; },
     async close() { return { ...lecture, closed_at: '2026-12-26T00:00:00Z' }; },
     async deck() { return new Response(file); },
+    async live() { return null; }, async setLive() { return null; },
   } });
   const call = (path: string, token?: string, body?: FormData | object) => handle(new Request(`${origin}/api/lectures${path}`, {
     method: body ? 'POST' : 'GET', headers: { Origin: origin, ...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body && !(body instanceof FormData) ? {'Content-Type': 'application/json'} : {}) },

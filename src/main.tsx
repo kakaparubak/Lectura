@@ -9,6 +9,7 @@ import '@fontsource/instrument-serif';
 import '@fontsource-variable/manrope';
 import { Slides } from './slides';
 import { Lectures, LecturerWorkspace } from './lectures';
+import type { LectureDeck } from './lectures';
 import './style.css';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
@@ -28,7 +29,7 @@ function useViewedSlide() {
 }
 
 function App() {
-  const [sharedDeck, setSharedDeck] = useState<File>();
+  const [sharedDeck, setSharedDeck] = useState<LectureDeck>();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [board, setBoard] = useState<ExcalidrawImperativeAPI>();
   const [question, setQuestion] = useState('');

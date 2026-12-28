@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { LectureDeck } from './lectures';
 
 GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -26,24 +27,56 @@ function Preview({ deck, page }: { deck: PDFDocumentProxy; page: number }) {
   return failed ? <span>Preview unavailable</span> : <canvas ref={canvasRef} aria-hidden="true" />;
 }
 
-export function Slides({ sharedDeck }: { sharedDeck?: File }) {
+export function Slides({ sharedDeck }: { sharedDeck?: LectureDeck }) {
   const [localFile, setFile] = useState<File>();
-  const file = sharedDeck ?? localFile;
+  const file = sharedDeck?.file ?? localFile;
   const picker = sharedDeck ? null : <label className="upload">{file ? 'Change PDF' : 'Open lecture PDF'}<input type="file" aria-label="Open lecture PDF" accept="application/pdf,.pdf" onChange={event => {
     const next = event.currentTarget.files?.[0];
     if (next) setFile(next);
     event.currentTarget.value = '';
   }} /></label>;
   return <section className="slides" aria-label="Lecture slides">
-    {file ? <Deck key={`${!!sharedDeck}:${file.name}:${file.lastModified}:${file.size}`} file={file} picker={picker} shared={!!sharedDeck} /> : picker}
+    {file ? <Deck key={`${sharedDeck?.id ?? 'local'}:${file.name}:${file.lastModified}:${file.size}`} file={file} picker={picker} shared={sharedDeck} /> : picker}
   </section>;
 }
 
-function Deck({ file, picker, shared }: { file: File; picker: React.ReactNode; shared: boolean }) {
+function Deck({ file, picker, shared }: { file: File; picker: React.ReactNode; shared?: LectureDeck }) {
   const [deck, setDeck] = useState<PDFDocumentProxy>();
   const [failed, setFailed] = useState(false);
-  const [viewing, setViewing] = useState(1);
-  const [live, setLive] = useState(1);
+  const [manualPage, setManualPage] = useState(shared?.live.page ?? 1);
+  const [simulatedLive, setSimulatedLive] = useState(1);
+  const [liveState, setLiveState] = useState(shared?.live);
+  const [following, setFollowing] = useState(!!shared && !shared.live.closed_at);
+  const [stale, setStale] = useState(false);
+  const live = liveState?.page ?? simulatedLive;
+  const viewing = Math.min(following ? live : manualPage, deck?.numPages ?? Infinity);
+  const jumpPage = Math.min(live, deck?.numPages ?? Infinity);
+  const readLive = shared?.readLive;
+  const ended = !!liveState?.closed_at;
+  useEffect(() => {
+    if (!readLive || ended) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const state = await readLive(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
+        if (controller.signal.aborted) return;
+        setLiveState(state); setStale(false);
+        if (state.closed_at) return;
+      } catch {
+        if (controller.signal.aborted) return;
+        setStale(true);
+      }
+      timer = setTimeout(refresh, 1000);
+    };
+    timer = setTimeout(refresh, 1000);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [readLive, ended]);
+  function browse(page: number) {
+    if (page === viewing) return;
+    setFollowing(false);
+    setManualPage(page);
+  }
   useEffect(() => {
     let cancelled = false;
     let task: PDFDocumentLoadingTask | undefined;
@@ -61,20 +94,23 @@ function Deck({ file, picker, shared }: { file: File; picker: React.ReactNode; s
     <div className="carousel">
       {nearby.map(({ offset, page }) => page < 1 || page > deck.numPages ? null :
         <button type="button" className={`slide selected-${Math.abs(offset)}`} style={{ '--offset': offset, '--side': Math.sign(offset) } as React.CSSProperties}
-          key={page} aria-label={`Slide ${page}${!shared && page === live ? ', live' : ''}`} aria-current={offset === 0 ? 'page' : undefined}
-          onClick={() => setViewing(page)}><Preview deck={deck} page={page} /><span className="slide-number">{page}</span></button>)}
+          key={page} aria-label={`Slide ${page}${!ended && page === live ? ', live' : ''}`} aria-current={offset === 0 ? 'page' : undefined}
+          onClick={() => browse(page)}><Preview deck={deck} page={page} /><span className="slide-number">{page}</span></button>)}
     </div>
     <div className="slide-controls">
-      <button type="button" aria-label="Previous slide" disabled={viewing === 1} onClick={() => setViewing(viewing - 1)}>‹</button>
-      <button type="button" aria-label="Next slide" disabled={viewing === deck.numPages} onClick={() => setViewing(viewing + 1)}>›</button>
-      {!shared && <button type="button" onClick={() => setViewing(live)} disabled={live === viewing}>Jump to live</button>}
+      <button type="button" aria-label="Previous slide" disabled={viewing === 1} onClick={() => browse(viewing - 1)}>‹</button>
+      <button type="button" aria-label="Next slide" disabled={viewing === deck.numPages} onClick={() => browse(viewing + 1)}>›</button>
+      {!ended && <button type="button" onClick={() => setManualPage(jumpPage)} disabled={jumpPage === viewing}>Jump to live</button>}
+      {shared && !ended && <label><input type="checkbox" checked={following} onChange={e => { setManualPage(viewing); setFollowing(e.target.checked); }} /> Auto-follow</label>}
+      {shared && <output aria-live="polite">{ended ? 'Class ended' : `Live slide: ${live}`}</output>}
+      {stale && <small>Reconnecting…</small>}
       {picker}
     </div>
     {!shared && <details className="simulation">
       <summary aria-label="Simulation controls" title="Simulation controls">⚙</summary>
       <div className="simulation-panel">
         <output aria-live="polite">Simulated live: {live}</output>
-        <button type="button" onClick={() => setLive(page => Math.min(page + 1, deck.numPages))} disabled={live === deck.numPages}>Simulate lecturer advance</button>
+        <button type="button" onClick={() => setSimulatedLive(page => Math.min(page + 1, deck.numPages))} disabled={live === deck.numPages}>Simulate lecturer advance</button>
       </div>
     </details>}
   </>;
