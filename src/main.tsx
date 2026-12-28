@@ -12,10 +12,19 @@ import { Lectures, LecturerWorkspace } from './lectures';
 import type { LectureDeck } from './lectures';
 import './style.css';
 import './student-workspace.css';
+import { ArrowUpRight, Circle, Eraser, MousePointer2, Pencil, Square, Type } from 'lucide-react';
+import { AskLecturer } from './AskLecturer';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 
-const boardTools = [['selection', '↖', 'Select'], ['freedraw', '✎', 'Draw'], ['rectangle', '□', 'Rectangle'], ['text', 'T', 'Text'], ['ellipse', '○', 'Ellipse'], ['arrow', '↗', 'Arrow']] as const;
+const boardTools = [
+  ['selection', <MousePointer2 size={18} />, 'Select'],
+  ['freedraw', <Pencil size={18} />, 'Draw'],
+  ['rectangle', <Square size={18} />, 'Rectangle'],
+  ['text', <Type size={18} />, 'Text'],
+  ['ellipse', <Circle size={18} />, 'Ellipse'],
+  ['arrow', <ArrowUpRight size={18} />, 'Arrow'],
+] as const;
 
 const suggestions = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
 
@@ -23,7 +32,7 @@ function SlideInk({ page }: { page: number }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
   const [tool, setTool] = useState('selection');
   const notes = useRef(new Map<number, ReturnType<ExcalidrawImperativeAPI['getSceneElements']>>());
-  const tools = [...boardTools, ['eraser', '⌫', 'Erase'] as const];
+  const tools = [...boardTools, ['eraser', <Eraser size={18} />, 'Erase'] as const];
 
   return <div className="slide-ink">
     <Excalidraw key={page} excalidrawAPI={setApi}
@@ -53,6 +62,7 @@ function App() {
   const [review, setReview] = useState<{ snapshot: Parameters<typeof applyArrowProposal>[1]; proposal: ArrowProposal }>();
   const [slide, setSlide] = useState<number>();
   const [slideStage, setSlideStage] = useState<HTMLDivElement | null>(null);
+  const [asking, setAsking] = useState(false);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,11 +113,11 @@ function App() {
     <header className="student-header">
       <Slides key={sharedDeck?.id ?? 'local'} sharedDeck={sharedDeck} stage={slideStage} onViewed={setSlide} />
       <div className="student-actions" aria-label="Help">
-        <button type="button" disabled title="Not connected in this preview">Ask Lecturer</button>
-        <button type="button" aria-expanded={assistantOpen} onClick={() => setAssistantOpen(open => !open)}>✦ Ask AI</button>
+        <button type="button" aria-expanded={asking} onClick={() => { setAsking(!asking); setAssistantOpen(false); }}>Ask Lecturer</button>
+        <button type="button" aria-expanded={assistantOpen} onClick={() => { setAssistantOpen(open => !open); setAsking(false); }}>✦ Ask AI</button>
       </div>
     </header>
-    <div className={`student-content${assistantOpen ? ' assistant-open' : ''}`}>
+    <div className={`student-content${assistantOpen || asking ? ' assistant-open' : ''}`}>
     <div className="student-stage">
       <div className="board" aria-label="Whiteboard">
         <Excalidraw excalidrawAPI={setBoard} onChange={(_, state) => setTool(state.activeTool.type)} />
@@ -118,6 +128,7 @@ function App() {
       <div ref={setSlideStage} className="student-slide-layer" />
       <SlideInk key={sharedDeck?.id ?? 'local'} page={slide ?? 1} />
     </div>
+    {asking && <AskLecturer slide={slide} onClose={() => setAsking(false)} />}
     {assistantOpen && <aside className="assistant" aria-labelledby="assistant-title">
       <header>
         <div><h1 id="assistant-title">✦ AI Assistant</h1><span>Private to you</span></div>
