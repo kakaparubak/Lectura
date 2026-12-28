@@ -13,6 +13,8 @@ import { requestSession, SessionError } from './session-api';
 type ChatPage = { turns: ChatTurn[]; available: boolean };
 type PendingTurn = { signature: string; id: string };
 
+export const assistantPrompts = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
+
 function SourceDialog({ session, source, close }: { session: LiveSession; source: Citation; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -39,6 +41,7 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
   const controller = useRef<AbortController | undefined>(undefined);
   const retry = useRef<PendingTurn | undefined>(undefined);
   const listEnd = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const selected = marked?.slide ?? viewing;
   const deck = decks.find(item => item.id === selected?.deck_id);
   const first = chat?.turns[0]?.revision;
@@ -119,43 +122,65 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
 
   return <><button className="ask-ai" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
     <Sparkles size={16} aria-hidden="true" /> Ask AI</button>
-    {open && <aside className="assistant lecture-chat" aria-label="Ask AI">
-      <header><div><h1>Ask AI</h1><span>Private to you</span></div>
+    {open && <aside className="assistant student-ai lecture-chat" aria-labelledby="lecture-assistant-title">
+      <header><div><h1 id="lecture-assistant-title"><span className="assistant-star" aria-hidden="true">✦ </span>AI Assistant</h1><span>Private to you</span></div>
         <button type="button" aria-label="Close assistant" onClick={() => setOpen(false)}>×</button></header>
+      <div className="lecture-assistant-intro">
+        <div className="assistant-slide">
+          <span className="chip">{selected ? `Slide ${String(selected.page).padStart(2, '0')}` : 'Live slide'}</span>
+          {deck && <span className="assistant-deck" title={deck.name}>{deck.name}</span>}
+        </div>
+        {chat?.available && <>
+          {!chat.turns.length && <p className="message">Which step do you want to go over? Ask about this slide or another topic from the lecture.</p>}
+          <div className="student-suggestions">
+            <strong>Suggested prompts</strong>
+            <div className="suggestions">
+              {assistantPrompts.map(prompt => <button className="chip" type="button" key={prompt} disabled={busy === 'asking'} onClick={() => {
+                setQuestion(prompt);
+                composer.current?.focus();
+              }}>{prompt}</button>)}
+            </div>
+          </div>
+        </>}
+      </div>
       <div className="assistant-body">
-        {chat && <div className="chat-history-controls">
-          {first !== undefined && first > 1 && <button type="button" disabled={!!busy} onClick={() => void refresh(first)}>Older messages</button>}
-          <button type="button" disabled={!!busy} onClick={() => void refresh()}>Refresh chat</button>
+        {!!chat?.turns.length && <div className="chat-history-controls">
+          {first !== undefined && first > 1 && <button className="chip" type="button" disabled={!!busy} onClick={() => void refresh(first)}>Older messages</button>}
+          <button className="chip" type="button" disabled={!!busy} onClick={() => void refresh()}>Refresh chat</button>
         </div>}
         {chat && !chat.available && <p role="status">Ask AI is unavailable on this server. You can still read your chat history.</p>}
-        {chat?.available && !chat.turns.length && <p>Ask about the selected slide or another topic from your lecture materials.</p>}
         {chat?.turns.map(turn => <article key={turn.id} className="chat-turn">
           <p><strong>You</strong><br />{turn.question}</p>
           <p className="message"><strong>{turn.kind === 'general' ? 'General knowledge' :
             turn.kind === 'insufficient' ? 'Insufficient evidence' : 'Lecture materials'}</strong><br />{turn.answer}</p>
           {!!turn.citations.length && <ul aria-label="Sources">
             {turn.citations.map(citation => <li key={`${citation.session_id}/${citation.deck_id}/${citation.page}`}>
-              <button type="button" onClick={() => setSource(citation)}>{citation.deck_name} · Slide {citation.page}</button>
+              <button className="chip" type="button" onClick={() => setSource(citation)}>{citation.deck_name} · Slide {citation.page}</button>
             </li>)}
           </ul>}
         </article>)}
         {busy && <p role="status">{busy === 'loading' ? 'Loading chat…' : 'Checking lecture materials…'}</p>}
         {error && <p role="alert">{error}</p>}
-        {!chat && !busy && <button type="button" onClick={() => void refresh()}>Reload chat</button>}
+        {!chat && !busy && <button className="chip" type="button" onClick={() => void refresh()}>Reload chat</button>}
         <div ref={listEnd} />
-        {chat?.available && <section className="chat-context" aria-label="Question context">
-          <p>{deck && selected ? `${deck.name} · Slide ${selected.page}` : 'Current live slide'}</p>
-          {viewing && !marked && <button type="button" disabled={!!busy} onClick={() => setMarked({ slide: viewing, area: null })}>Mark an area on the slide</button>}
+        {chat?.available && viewing && <section className="chat-context" aria-label="Question context">
+          {!marked && <button className="chip" type="button" disabled={!!busy} onClick={() => setMarked({ slide: viewing, area: null })}>Mark an area on the slide</button>}
           {marked && deck && <><p>Draw around the region you want to ask about.</p>
             <QuestionSlide key={`${deck.id}/${marked.slide.page}`} session={session} deck={deck} page={marked.slide.page} lasso={marked.area}
               onLasso={busy ? undefined : area => setMarked({ ...marked, area })} />
-            <button type="button" disabled={!!busy} onClick={() => setMarked(undefined)}>Use whole selected slide</button>
+            <button className="chip" type="button" disabled={!!busy} onClick={() => setMarked(undefined)}>Use whole selected slide</button>
           </>}
         </section>}
       </div>
       {chat?.available && <form onSubmit={send}>
-        <textarea aria-label="Question for the assistant" maxLength={1500} rows={2} placeholder="Ask about this lecture…"
-          value={question} disabled={busy === 'asking'} onChange={event => setQuestion(event.target.value)} />
+        <textarea ref={composer} aria-label="Question for the assistant" maxLength={1500} rows={1} placeholder="Ask about this slide…"
+          value={question} disabled={busy === 'asking'} onChange={event => setQuestion(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }} />
         <button type="submit" aria-label="Send to Ask AI" disabled={!!busy || !question.trim()}>↑</button>
       </form>}
     </aside>}

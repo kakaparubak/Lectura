@@ -20,6 +20,7 @@ import './student-workspace.css';
 import { ArrowUpRight, Circle, Eraser, MessageCircle, MousePointer2, Pencil, Sparkles, Square, Type } from 'lucide-react';
 import { useSlideInk } from './slide-ink';
 import { usePersonalBoard } from './personal-board';
+import { assistantPrompts } from './lecture-chat';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 
@@ -31,8 +32,6 @@ const boardTools = [
   ['ellipse', <Circle size={18} />, 'Ellipse'],
   ['arrow', <ArrowUpRight size={18} />, 'Arrow'],
 ] as const;
-
-const suggestions = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
 
 function slideToolbar(api: ExcalidrawImperativeAPI | undefined, tool: string) {
   const tools = [...boardTools, ['eraser', <Eraser size={18} />, 'Erase'] as const];
@@ -164,7 +163,7 @@ function App() {
         {slide && <span className="chip">Slide {String(slide).padStart(2, '0')}</span>}
         <p className="message">Which step do you want to go over? Select an arrow on your board, then ask about it.</p>
         <div className="student-suggestions"><strong>Suggested prompts</strong><div className="suggestions">
-          {suggestions.map(text => <button className="chip" type="button" key={text} onClick={() => setQuestion(text)}>{text}</button>)}
+          {assistantPrompts.map(text => <button className="chip" type="button" key={text} onClick={() => setQuestion(text)}>{text}</button>)}
         </div></div>
         <p className="note">Private test: Pi can only reverse a selected arrow. Only your question and that arrow’s ID and arrowheads are sent.</p>
         <p role="status">{status}</p>
