@@ -1,0 +1,109 @@
+/* Student Workspace 2 — Lectura Figma, closed/open/expanded states. */
+.student {
+  --student-ink: #1d2d42;
+  --student-glass: #f7fbff66;
+  --student-border: #ffffff9c;
+  --student-shadow: 0 2px 8px #2a46651d, inset 0 1px 0 #ffffff9e;
+  --student-mint: #63c9bd;
+  display: grid;
+  grid-template: auto minmax(340px, 1fr) / 184px minmax(0, 1fr);
+  gap: 16px 24px;
+  min-height: 100dvh;
+  padding: 16px 36px 24px 16px;
+  color: var(--student-ink);
+  background: linear-gradient(143deg, #e9edfc 6%, #dce7f8 48%, #c8ede4 100%);
+}
+.student-nav {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 12px;
+  border: 1px solid var(--student-border);
+  border-radius: 20px;
+  background: var(--student-glass);
+  box-shadow: var(--student-shadow);
+}
+.student-brand { padding: 3px 10px 28px; font: 400 33px/1.25 'Instrument Serif', Georgia, serif; }
+.student .lecture-toggle, .student-nav-link, .student-leave {
+  position: static;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 14px;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+}
+.student .lecture-toggle { background: #fff; box-shadow: var(--student-shadow); font-weight: 700; }
+.student .lecture-toggle::before { content: '▷'; margin-right: 9px; }
+.student-nav-link:disabled { opacity: .65; }
+.student-session { margin: auto 5px 10px; padding: 8px 10px; border-left: 2px solid var(--student-mint); overflow-wrap: anywhere; }
+.student-session small, .student-session strong { display: block; font-size: 12px; }
+.student-session small { margin-bottom: 4px; }
+.student-leave { color: #862d43; background: #fff0f2; text-align: center; }
+.student .lecture-panel { left: 16px; right: auto; top: 166px; max-height: calc(100dvh - 182px); z-index: 9; }
+.student-header { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.student .slides { position: relative; inset: auto; min-width: 0; z-index: 2; }
+.student-carousel-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: center; gap: 10px; width: min(100%, 980px); }
+.student .carousel { width: 100%; height: clamp(92px, 13vw, 163px); --slide-width: clamp(100px, 21vw, 288px); --pitch: clamp(45px, 11vw, 152px); }
+.student .slide { background: white; }
+.student .selected-0 { border-color: var(--student-mint); }
+.student .selected-1 { opacity: .76; }
+.student .selected-2 { opacity: .42; }
+.student-actions button, .student .student-page-arrow, .student .slide-controls button, .student .follow-control, .student-slide-detail button {
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid var(--student-border);
+  border-radius: 9px;
+  color: var(--student-ink);
+  background: #f3faffb0;
+  box-shadow: var(--student-shadow);
+  font-weight: 650;
+}
+.student .slide-controls { background: none; border: 0; box-shadow: none; }
+.student .follow-control { display: inline-flex; align-items: center; gap: 6px; pointer-events: auto; cursor: pointer; }
+.student .follow-control input { margin: 0; accent-color: #26756b; cursor: pointer; }
+.student .slide-controls output { font-size: 12px; font-weight: 700; color: #175e56; padding-inline: 6px; }
+.student-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 3px; }
+.student-actions button { min-height: 40px; }
+.student-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-height: 0; min-width: 0; }
+.student-content.assistant-open { grid-template-columns: minmax(0, 1fr) minmax(255px, 34%); }
+.student-stage { min-width: 0; min-height: 340px; position: relative; isolation: isolate; }
+.student .board { position: absolute; inset: 0; background: #fff; border: 1px solid #ffffffba; border-radius: 22px; box-shadow: var(--student-shadow); overflow: hidden; }
+.student .board .excalidraw .App-toolbar-container { display: none; }
+.student .board .excalidraw { isolation: isolate; }
+.student-board-tools { position: absolute; z-index: 1; left: 16px; bottom: 68px; display: grid; gap: 4px; padding: 6px; border-radius: 12px; background: #fbfdff; box-shadow: var(--student-shadow); }
+.student-board-tools button { width: 34px; height: 34px; color: var(--student-ink); border: 1px solid #e3edf1; border-radius: 8px; background: white; font-size: 16px; }
+.student-board-tools button[aria-pressed='true'] { background: #d7eeed; }
+.student .board .layer-ui__wrapper__footer-left { margin-left: 62px; }
+.student-live-badge { position: absolute; inset: 4px 4px auto auto; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: 750; color: #175e56; background: #dff6ef; }
+.student-suggestions { width: 100%; font-size: 12px; }
+.student-suggestions .suggestions { flex-direction: row; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+@media (min-width: 1100px) {
+  .student-actions { margin-top: -28px; z-index: 3; pointer-events: none; }
+  .student-actions button { pointer-events: auto; }
+}
+.student-slide-layer:not(:empty) { position: absolute; inset: 0; z-index: 2; }
+.student-slide-detail { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.student-slide-detail canvas { width: 100%; height: 100%; object-fit: contain; border-radius: 20px; background: white; box-shadow: var(--student-shadow); }
+.student-slide-detail button { width: 100%; min-height: 40px; }
+.student .assistant { position: static; align-self: stretch; width: auto; height: auto; max-height: none; min-height: 0; background: var(--student-glass); border-color: var(--student-border); box-shadow: var(--student-shadow); }
+.student .assistant header, .student .assistant form, .student .assistant .message { background: #fbfdffe0; }
+.student .assistant form button { background: #2c426a; }
+.student :is(button, input, textarea):focus-visible { outline: 2px solid #205c72; outline-offset: 2px; }
+@media (max-width: 950px) {
+  .student { grid-template-columns: 140px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .student-content.assistant-open { gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(240px, 39%); }
+}
+@media (max-width: 720px) {
+  .student { grid-template: auto auto minmax(360px, 1fr) / minmax(0, 1fr); }
+  .student-nav { grid-row: auto; flex-direction: row; align-items: center; padding: 7px; }
+  .student-brand { padding: 0 8px; font-size: 26px; }
+  .student-nav-link, .student-session { display: none; }
+  .student-leave { margin-left: auto; }
+  .student .lecture-panel { top: 70px; max-height: calc(100dvh - 86px); }
+  .student .carousel { --pitch: clamp(32px, 9vw, 82px); }
+  .student-content.assistant-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 1fr) minmax(330px, auto); }
+}

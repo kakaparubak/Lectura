@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import type { Lecture, LectureConfig, LectureStore } from './lectures';
+import type { Lecture, LectureConfig, LectureStore, LiveState } from './lectures';
 
 const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const bucketName = 'lectura-decks';
@@ -8,7 +8,7 @@ const bucketName = 'lectura-decks';
 export function createSupabaseStore(url: string, key: string): LectureStore {
   const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
   const bucket = db.storage.from(bucketName);
-  async function call<T>(name: string, args: Record<string, string>): Promise<T> {
+  async function call<T>(name: string, args: Record<string, string | number>): Promise<T> {
     const { data, error } = await db.rpc(name, args);
     if (error) throw error;
     return data as T;
@@ -34,6 +34,8 @@ export function createSupabaseStore(url: string, key: string): LectureStore {
     async join(actor, code) { return (await call<Lecture[]>('lectura_join', { p_student: actor, p_code: code }))[0] ?? null; },
     async history(actor) { return call<Lecture[]>('lectura_history', { p_actor: actor }); },
     async close(id) { return (await call<Lecture[]>('lectura_close', { p_id: id }))[0] ?? null; },
+    async live(actor, id) { return (await call<LiveState[]>('lectura_live', { p_actor: actor, p_id: id }))[0] ?? null; },
+    async setLive(id, page) { return (await call<LiveState[]>('lectura_set_live', { p_id: id, p_page: page }))[0] ?? null; },
     async deck(actor, id) {
       if (!await call<boolean>('lectura_deck_allowed', { p_actor: actor, p_id: id })) return null;
       const { data, error } = await bucket.download(`${id}.pdf`);

@@ -1,4 +1,4 @@
-import { StrictMode, useState, useEffect } from 'react';
+import { StrictMode, useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw';
@@ -9,33 +9,27 @@ import '@fontsource/instrument-serif';
 import '@fontsource-variable/manrope';
 import { Slides } from './slides';
 import { Lectures, LecturerWorkspace } from './lectures';
+import type { LectureDeck } from './lectures';
 import './style.css';
+import './student-workspace.css';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 
+const boardTools = [['selection', '↖', 'Select'], ['freedraw', '✎', 'Draw'], ['rectangle', '□', 'Rectangle'], ['text', 'T', 'Text'], ['ellipse', '○', 'Ellipse'], ['arrow', '↗', 'Arrow']] as const;
+
 const suggestions = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
 
-function useViewedSlide() {
-  const [page, setPage] = useState('');
-  useEffect(() => {
-    const read = () => setPage(document.querySelector('.slide[aria-current="page"] .slide-number')?.textContent ?? '');
-    const observer = new MutationObserver(read);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
-    read();
-    return () => observer.disconnect();
-  }, []);
-  return page;
-}
-
 function App() {
-  const [sharedDeck, setSharedDeck] = useState<File>();
+  const [sharedDeck, setSharedDeck] = useState<LectureDeck>();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [board, setBoard] = useState<ExcalidrawImperativeAPI>();
+  const [tool, setTool] = useState('selection');
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [review, setReview] = useState<{ snapshot: Parameters<typeof applyArrowProposal>[1]; proposal: ArrowProposal }>();
-  const slide = useViewedSlide();
+  const [slide, setSlide] = useState<number>();
+  const [slideStage, setSlideStage] = useState<HTMLDivElement | null>(null);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,24 +68,43 @@ function App() {
     setStatus('Arrow reversed. Use the whiteboard’s Undo to revert it.');
   }
 
-  return <main aria-label="Lectura student workspace">
-    <div className="board" aria-label="Whiteboard">
-      <Excalidraw excalidrawAPI={setBoard} initialData={{ appState: { gridSize: 20, gridStep: 5, gridModeEnabled: true } }} />
+  return <main className="student" aria-label="Lectura student workspace">
+    <nav className="student-nav" aria-label="Student navigation">
+      <div className="student-brand">Lectura</div>
+      <Lectures onDeck={setSharedDeck} />
+      <button className="student-nav-link" type="button" disabled>Analytics</button>
+      <button className="student-nav-link" type="button" disabled>Settings</button>
+      <div className="student-session"><small>{sharedDeck ? 'Session' : 'Student workspace'}</small><strong>{sharedDeck ? sharedDeck.file.name.replace(/\.pdf$/i, '') : 'No class joined'}</strong></div>
+      {sharedDeck && <button className="student-leave" type="button" onClick={() => setSharedDeck(undefined)}>Leave Class</button>}
+    </nav>
+    <header className="student-header">
+      <Slides key={sharedDeck?.id ?? 'local'} sharedDeck={sharedDeck} stage={slideStage} onViewed={setSlide} />
+      <div className="student-actions" aria-label="Help">
+        <button type="button" disabled title="Not connected in this preview">Ask Lecturer</button>
+        <button type="button" aria-expanded={assistantOpen} onClick={() => setAssistantOpen(open => !open)}>✦ Ask AI</button>
+      </div>
+    </header>
+    <div className={`student-content${assistantOpen ? ' assistant-open' : ''}`}>
+    <div className="student-stage">
+      <div className="board" aria-label="Whiteboard">
+        <Excalidraw excalidrawAPI={setBoard} onChange={(_, state) => setTool(state.activeTool.type)} />
+        <div className="student-board-tools" role="toolbar" aria-label="Whiteboard tools">
+          {boardTools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
+        </div>
+      </div>
+      <div ref={setSlideStage} className="student-slide-layer" />
     </div>
-    <Slides sharedDeck={sharedDeck} />
-    <Lectures onDeck={setSharedDeck} />
-    
-    {assistantOpen ? <aside className="assistant" aria-labelledby="assistant-title">
+    {assistantOpen && <aside className="assistant" aria-labelledby="assistant-title">
       <header>
         <div><h1 id="assistant-title">✦ AI Assistant</h1><span>Private to you</span></div>
         <button type="button" aria-label="Close assistant" onClick={() => setAssistantOpen(false)}>×</button>
       </header>
       <div className="assistant-body">
-        {slide && <span className="chip">Slide {slide.padStart(2, '0')}</span>}
+        {slide && <span className="chip">Slide {String(slide).padStart(2, '0')}</span>}
         <p className="message">Which step do you want to go over? Select an arrow on your board, then ask about it.</p>
-        <div className="suggestions">
+        <div className="student-suggestions"><strong>Suggested prompts</strong><div className="suggestions">
           {suggestions.map(text => <button className="chip" type="button" key={text} onClick={() => setQuestion(text)}>{text}</button>)}
-        </div>
+        </div></div>
         <p className="note">Private test: Pi can only reverse a selected arrow. Only your question and that arrow’s ID and arrowheads are sent.</p>
         <p role="status">{status}</p>
         {review && <div className="arrow-review">
@@ -107,7 +120,8 @@ function App() {
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
         <button type="submit" aria-label="Send to Pi" disabled={busy || !question.trim()}>↑</button>
       </form>
-    </aside> : <button className="ask" type="button" onClick={() => setAssistantOpen(true)}>✦ Ask AI</button>}
+    </aside>}
+    </div>
   </main>;
 }
 
