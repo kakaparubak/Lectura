@@ -73,7 +73,7 @@ export function Lectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
   }
 
   return <>
-    <button className="lecture-toggle" type="button" aria-expanded={open} aria-controls="lecture-panel" onClick={() => setOpen(!open)}>Lectures</button>
+    <button className="lecture-toggle" type="button" aria-label="Lectures" aria-expanded={open} aria-controls="lecture-panel" onClick={() => setOpen(!open)}>Lectures</button>
     <aside id="lecture-panel" className="lecture-panel" aria-label="Lecture sessions" hidden={!open}>
       <h2>Lectures</h2>
       {!account ? <form onSubmit={signIn}>
