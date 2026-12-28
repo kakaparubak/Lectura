@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { MessageCircle } from 'lucide-react';
 import type { Change, Lasso, ProjectorState, Question, Submission } from '../server/questions';
 import type { SessionDeck } from '../server/sessions';
 import type { LiveSession, SlidePosition } from './live-session';
@@ -60,10 +61,9 @@ function QuestionDetails({ question, decks }: { question: Question; decks: Sessi
   </>;
 }
 
-export function StudentDiscussion({ session, decks, viewing, ended }: {
-  session: LiveSession; decks: SessionDeck[]; viewing?: SlidePosition; ended: boolean;
+export function StudentDiscussion({ session, decks, viewing, ended, open, setOpen }: {
+  session: LiveSession; decks: SessionDeck[]; viewing?: SlidePosition; ended: boolean; open: boolean; setOpen: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<SlidePosition>();
   const [lasso, setLasso] = useState<Lasso | null>(null);
   const [marking, setMarking] = useState(false);
@@ -87,10 +87,10 @@ export function StudentDiscussion({ session, decks, viewing, ended }: {
     });
   }
 
-  if (!open) return <button type="button" className="question-toggle" onClick={() => { if (!body) setAnchor(viewing); setOpen(true); }}>{ended ? 'Questions' : 'Ask Lecturer'}</button>;
   const own = list.value?.filter(item => item.mine) ?? [];
   const shown = list.value?.filter(item => item.shown_at) ?? [];
-  return <aside className="assistant question-panel" aria-label="Ask Lecturer">
+  return <><button type="button" aria-expanded={open} title={ended ? 'View questions from this class' : undefined} onClick={() => { if (!open && !body) setAnchor(viewing); setOpen(!open); }}><MessageCircle size={16} aria-hidden="true" /> Ask Lecturer</button>
+  {open && <aside className="assistant question-panel" aria-label="Ask Lecturer">
     <header><h2>Ask Lecturer</h2><button type="button" aria-label="Close questions" onClick={() => setOpen(false)}>×</button></header>
     <div className="question-content">
       {!ended && <form onSubmit={submit} className="question-form">
@@ -128,7 +128,7 @@ export function StudentDiscussion({ session, decks, viewing, ended }: {
       {list.value && shown.length === 0 && <p>No questions have been shown.</p>}
       {shown.map(question => <article key={question.id}><QuestionDetails question={question} decks={decks} /></article>)}
     </div>
-  </aside>;
+  </aside>}</>;
 }
 
 function Projector({ session, target }: { session: LiveSession; target: HTMLElement }) {
