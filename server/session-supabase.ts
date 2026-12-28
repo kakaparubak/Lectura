@@ -3,6 +3,12 @@ import { AuthApiError, createClient } from '@supabase/supabase-js';
 import type { Account, Guest, Principal } from './session-identity';
 import type { LivePosition, LiveResult, Session, SessionDeck, SessionsConfig } from './sessions';
 import type { Lasso, ProjectorState, Question } from './questions';
+import type { BoardSnapshot, SavedBoard } from './boards';
+import type { AskModel, ChatTurn } from './chat';
+import type { Citation } from './lecture-material';
+import { configuredLectureAi } from './lecture-ai';
+import { createSemanticSearch } from './semantic-search';
+import type { SemanticSearch } from './semantic-search';
 import { newCode } from './supabase';
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -13,20 +19,48 @@ export function configuredSessions(env: NodeJS.ProcessEnv): SessionsConfig | und
   if (env.LECTURA_ACCOUNT_SESSIONS !== '1') return undefined;
   const { SUPABASE_URL, SUPABASE_SECRET_KEY } = env;
   if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) throw new Error('Account sessions require SUPABASE_URL and a server-only SUPABASE_SECRET_KEY.');
-  return createAccountSessions(SUPABASE_URL, SUPABASE_SECRET_KEY);
+  const directory = env.LECTURA_AI_EMBEDDING_DIR?.trim();
+  return createAccountSessions(SUPABASE_URL, SUPABASE_SECRET_KEY, configuredLectureAi(env),
+    directory ? createSemanticSearch(directory) : undefined);
 }
 
-export function createAccountSessions(url: string, key: string): SessionsConfig {
+export function createAccountSessions(url: string, key: string, answer?: AskModel, semanticSearch?: SemanticSearch): SessionsConfig {
   const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
   const bucket = db.storage.from('lectura-session-decks');
 
-  async function call<T>(name: string, args: Record<string, string | number | boolean | Lasso | null>): Promise<T> {
+  async function call<T>(name: string, args: Record<string, string | number | boolean | Lasso | BoardSnapshot | Citation[] | null>): Promise<T> {
     const { data, error } = await db.rpc(name, args);
     if (error) throw error;
     return data as T;
   }
 
   return {
+    chat: {
+      answer,
+      semanticSearch,
+      store: {
+        read(actor, session, before) {
+          return call<ChatTurn[] | null>('lectura_chat_read', { p_student: actor.id, p_session: session, p_before: before ?? null });
+        },
+        async append(actor, session, turn, revision) {
+          const result = await call<Partial<ChatTurn> | null>('lectura_chat_append', {
+            p_student: actor.id, p_session: session, p_revision: revision, p_id: turn.id,
+            p_question: turn.question, p_answer: turn.answer, p_kind: turn.kind, p_citations: turn.citations,
+          });
+          return result === null ? null : result.id ? result as ChatTurn : 'conflict';
+        },
+      },
+    },
+    boards: {
+      async read(actor, session) {
+        return first(await call<SavedBoard[]>('lectura_board_read', { p_student: actor.id, p_session: session }));
+      },
+      save(actor, session, revision, snapshot) {
+        return call<number | null>('lectura_board_save', {
+          p_student: actor.id, p_session: session, p_revision: revision, p_snapshot: snapshot,
+        });
+      },
+    },
     questions: {
       async list(actor, session) {
         if (!first(await call<Session[]>('lectura_session_read', { ...scope(actor), p_id: session }))) return null;

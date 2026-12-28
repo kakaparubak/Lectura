@@ -10,10 +10,12 @@
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
     "@excalidraw/excalidraw": "0.18.1",
     "@fontsource-variable/manrope": "6.0.0",
     "@fontsource/instrument-sans": "^6.0.0",
     "@fontsource/instrument-serif": "5.3.1",
+    "@huggingface/transformers": "3.8.1",
     "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.96.0",
     "pdfjs-dist": "6.5.438",

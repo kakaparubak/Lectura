@@ -4,6 +4,10 @@ import type { Lecturer, Principal, SessionIdentity, Student } from './session-id
 import type { Lecture } from './lectures';
 import { handleQuestions, questionPath } from './questions';
 import type { QuestionStore } from './questions';
+import { handleBoard } from './boards';
+import type { BoardStore } from './boards';
+import { createChatHandler } from './chat';
+import type { ChatConfig } from './chat';
 
 export type Session = Omit<Lecture, 'code'> & { code?: string | null; participant_count?: number | null };
 export type SessionDeck = { id: string; name: string; page_count: number };
@@ -24,7 +28,7 @@ export interface SessionStore {
   setLive(actor: Lecturer, id: string, update: LiveUpdate): Promise<LiveResult>;
 }
 
-export type SessionsConfig = { identity: SessionIdentity; store: SessionStore; questions?: QuestionStore };
+export type SessionsConfig = { identity: SessionIdentity; store: SessionStore; questions?: QuestionStore; boards?: BoardStore; chat?: ChatConfig };
 export const maxSessionDeckSize = 20 * 1024 * 1024;
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: privateHeaders });
@@ -68,7 +72,8 @@ function validInteger(value: unknown, minimum: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= minimum && value <= 2_147_483_647;
 }
 
-export function createSessionsHandler({ identity, store, questions }: SessionsConfig) {
+export function createSessionsHandler({ identity, store, questions, boards, chat }: SessionsConfig) {
+  const handleChat = chat && createChatHandler(chat, store);
   // Bound anonymous join work per process. The deployment proxy must also limit requests per client.
   const guestWindowMs = 60_000;
   let guestWindow = 0;
@@ -144,9 +149,17 @@ export function createSessionsHandler({ identity, store, questions }: SessionsCo
         return lecture ? json(lecture, 201) : error(403, 'Lecturer approval is required.');
       }
 
-      const match = path.match(/^\/([^/]+)(?:\/(close|deck|live|decks)(?:\/([^/]+))?)?$/);
+      const match = path.match(/^\/([^/]+)(?:\/(close|deck|live|decks|board|chat)(?:\/([^/]+))?)?$/);
       if (!match || !uuid.test(match[1]) || (match[3] && (match[2] !== 'decks' || !uuid.test(match[3])))) return missing();
       const [, id, action, deckId] = match;
+      if (action === 'chat') {
+        if (actor.role !== 'student') return error(403, 'Only a Student can access personal chat.');
+        return handleChat ? await handleChat(request, actor, id.toLowerCase()) : missing();
+      }
+      if (action === 'board') {
+        if (actor.role !== 'student') return error(403, 'Only a Student can access personal whiteboard notes.');
+        return boards ? await handleBoard(request, actor, id, boards) : missing();
+      }
       if (method === 'POST' && action === 'close') {
         if (!approvedLecturer(actor)) return error(403, 'Only an approved Lecturer can end a session.');
         const lecture = await store.close(actor, id);

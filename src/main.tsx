@@ -19,6 +19,7 @@ import './style.css';
 import './student-workspace.css';
 import { ArrowUpRight, Circle, Eraser, MessageCircle, MousePointer2, Pencil, Sparkles, Square, Type } from 'lucide-react';
 import { useSlideInk } from './slide-ink';
+import { usePersonalBoard } from './personal-board';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 
@@ -50,11 +51,15 @@ function App() {
   const [session, setSession] = useState<LiveSession>();
   const live = useLiveSession(session);
   const boardKey = live.connection === 'unavailable' ? 'unavailable' : session?.id ?? 'local';
+  const personalSession = session?.role === 'student' && live.connection !== 'unavailable' ? session : undefined;
+  const personalBoard = usePersonalBoard(personalSession);
   const [help, setHelp] = useState<'ai' | 'lecturer'>();
   const assistantOpen = help === 'ai';
   const lecturerOpen = help === 'lecturer';
   const openLecturer = (open: boolean) => setHelp(open ? 'lecturer' : undefined);
-  const [board, setBoard] = useState<ExcalidrawImperativeAPI>();
+  const openAi = (open: boolean) => setHelp(open ? 'ai' : undefined);
+  const [mountedBoard, setBoard] = useState<{ key: string; api: ExcalidrawImperativeAPI }>();
+  const board = mountedBoard?.key === boardKey ? mountedBoard.api : undefined;
   const [tool, setTool] = useState('selection');
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,6 +68,7 @@ function App() {
   const [slide, setSlide] = useState<number>();
   const [slideStage, setSlideStage] = useState<HTMLDivElement | null>(null);
   const [questionActions, setQuestionActions] = useState<HTMLDivElement | null>(null);
+  const [aiActions, setAiActions] = useState<HTMLDivElement | null>(null);
   const ink = useSlideInk();
   const slideWorkspace = { stage: slideStage, onViewed: setSlide, ink, toolbar: slideToolbar };
   const hasDiscussion = session?.role === 'student' && !!live.position && live.connection !== 'unavailable';
@@ -115,23 +121,41 @@ function App() {
       {sharedDeck && <button className="student-leave" type="button" onClick={() => setSharedDeck(undefined)}>Leave Class</button>}
     </nav>
     <header className="student-header">
-      {session ? <SessionSlides key={session.id} session={session} position={live.position} connection={live.connection} actions={questionActions} lecturerOpen={lecturerOpen} onLecturerOpen={openLecturer} {...slideWorkspace} />
+      {session ? <SessionSlides key={session.id} session={session} position={live.position} connection={live.connection}
+        actions={questionActions} lecturerOpen={lecturerOpen} onLecturerOpen={openLecturer}
+        aiActions={aiActions} aiOpen={assistantOpen} onAiOpen={openAi} {...slideWorkspace} />
         : <Slides key={sharedDeck?.id ?? 'local'} sharedDeck={sharedDeck} {...slideWorkspace} />}
     </header>
     <div className="student-content">
     <div className="student-stage">
       <div className="board" aria-label="Whiteboard">
-        <Excalidraw key={boardKey} excalidrawAPI={setBoard} onChange={(_, state) => setTool(state.activeTool.type)} />
+        {(!personalSession || personalBoard.current?.state) && <Excalidraw key={boardKey}
+          initialData={personalBoard.current?.state?.initialData}
+          excalidrawAPI={api => setBoard({ key: boardKey, api })}
+          onChange={(elements, state) => { setTool(state.activeTool.type); personalBoard.observe(elements); }} />}
+        {personalSession && !personalBoard.current?.state && <div className="board-load">
+          <p role="status">{personalBoard.current?.error ?? 'Loading your whiteboard…'}</p>
+          {personalBoard.current?.error && <button type="button" onClick={personalBoard.retry}>Retry</button>}
+        </div>}
         <div className="student-board-tools" role="toolbar" aria-label="Whiteboard tools">
-          {boardTools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
+          {boardTools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} disabled={!board} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
         </div>
       </div>
       <div ref={setSlideStage} className="student-slide-layer" />
       <div className="student-actions" role="group" aria-label="Help">
+        {personalSession && personalBoard.current?.state && <div className="personal-board-save">
+          <p role="status">{personalBoard.saveError || (personalBoard.saving ? 'Saving…' : personalBoard.dirty ? 'Unsaved changes' :
+            personalBoard.current.state.revision > 0 ? 'Saved' : '')}</p>
+          <button type="button" disabled={!board || !personalBoard.dirty || personalBoard.saving || personalBoard.conflict}
+            onClick={() => { if (board) void personalBoard.save(board); }}>Save whiteboard</button>
+        </div>}
         <div ref={setQuestionActions}>{!hasDiscussion && <LecturerHelp open={lecturerOpen} onOpen={openLecturer} message={session?.role === 'guest'
           ? 'Joined as Guest. Sign in as a Student to use Ask Lecturer.' : session ? 'Lecturer questions are unavailable right now.' : 'Join a class as a Student to ask your lecturer.'} />}</div>
-        <button className="ask-ai" type="button" aria-expanded={assistantOpen} onClick={() => setHelp(assistantOpen ? undefined : 'ai')}><Sparkles size={16} aria-hidden="true" /> Ask AI</button>
-        {assistantOpen && <aside className="assistant student-ai" aria-labelledby="assistant-title">
+        {session ? <div ref={setAiActions}>{(session.role !== 'student' || live.connection === 'unavailable') &&
+          <button className="ask-ai" type="button" disabled title={session.role === 'guest' ? 'Sign in as a Student to use Ask AI.' : 'Ask AI is unavailable.'}>
+            <Sparkles size={16} aria-hidden="true" /> Ask AI</button>}</div> :
+          <button className="ask-ai" type="button" aria-expanded={assistantOpen} onClick={() => openAi(!assistantOpen)}><Sparkles size={16} aria-hidden="true" /> Ask AI</button>}
+        {!session && assistantOpen && <aside className="assistant student-ai" aria-labelledby="assistant-title">
       <header>
         <div><h1 id="assistant-title">✦ AI Assistant</h1><span>Private to you</span></div>
         <button type="button" aria-label="Close assistant" onClick={() => setHelp(undefined)}>×</button>

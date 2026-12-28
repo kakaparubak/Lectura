@@ -43,7 +43,7 @@ function bodyText(value: unknown) {
   return body && body.length <= 2000 && !body.includes('\0') ? body : null;
 }
 
-function validLasso(value: unknown): value is Lasso {
+export function validLasso(value: unknown): value is Lasso {
   return Array.isArray(value) && value.length >= 3 && value.length <= 160 && value.every(point =>
     Array.isArray(point) && point.length === 2 && point.every(n => typeof n === 'number' && n >= 0 && n <= 1));
 }
