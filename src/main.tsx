@@ -121,10 +121,10 @@ function App() {
     <header className="student-header">
       {session ? <SessionSlides key={session.id} session={session} position={live.position} connection={live.connection} stage={slideStage} />
         : <Slides key={sharedDeck?.id ?? 'local'} sharedDeck={sharedDeck} stage={slideStage} onViewed={setSlide} />}
-      {!accountSessionsEnabled && <div className="student-actions" aria-label="Help">
-        <button type="button" disabled title="Not connected in this preview">Ask Lecturer</button>
-        <button type="button" aria-expanded={assistantOpen} onClick={() => setAssistantOpen(open => !open)}>✦ Ask AI</button>
-      </div>}
+      <div className="student-actions" aria-label="Help">
+        <button type="button" aria-expanded={asking} onClick={() => { setAsking(!asking); setAssistantOpen(false); }}>Ask Lecturer</button>
+        <button type="button" aria-expanded={assistantOpen} onClick={() => { setAssistantOpen(open => !open); setAsking(false); }}>✦ Ask AI</button>
+      </div>
     </header>
     <div className={`student-content${assistantOpen || asking ? ' assistant-open' : ''}`}>
     <div className="student-stage">
@@ -135,7 +135,7 @@ function App() {
         </div>
       </div>
       <div ref={setSlideStage} className="student-slide-layer" />
-      <SlideInk key={sharedDeck?.id ?? 'local'} page={slide ?? 1} />
+      {!session && <SlideInk key={sharedDeck?.id ?? 'local'} page={slide ?? 1} />}
     </div>
     {asking && <AskLecturer slide={slide} onClose={() => setAsking(false)} />}
     {assistantOpen && <aside className="assistant" aria-labelledby="assistant-title">
