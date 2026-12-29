@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { AuthConfig } from '../server/auth';
+import type { SavedBoard } from '../server/boards';
+import type { AskModel, ChatTurn } from '../server/chat';
+import type { SemanticSearch } from '../server/semantic-search';
 import { createHandler } from '../server/app';
 import type { Account, Guest } from '../server/session-identity';
 import { createSessionsHandler, maxSessionDeckSize } from '../server/sessions';
@@ -12,7 +15,7 @@ const ids = {
 };
 const deckIds = { first: '791e13c3-5c9f-4b05-a537-231d56c4a67a', second: 'af759bd1-d02a-4939-af90-293ec1175d7e' };
 
-function fixture() {
+function fixture(answer?: AskModel, semanticSearch?: SemanticSearch) {
   const accounts = new Map<string, Account>([
     ['owner', { id: 'owner', role: 'lecturer', approved: true }],
     ['other-owner', { id: 'other-owner', role: 'lecturer', approved: true }],
@@ -31,9 +34,44 @@ function fixture() {
     [ids.second, [{ id: deckIds.second, name: 'Algorithms.pdf', page_count: 5 }]],
   ]);
   const positions = new Map<string, LiveUpdate>();
+  const boards = new Map<string, SavedBoard>();
+  const chats = new Map<string, ChatTurn[]>();
+  const canUseBoard = (student: string, session: string) => sessions.some(item => item.id === session && item.members.has(student));
   let uploadedPageCount: number | undefined;
   const summary = (session: typeof sessions[number]): Session => ({ id: session.id, title: session.title, closed_at: session.closed_at });
   const config: SessionsConfig = {
+    chat: {
+      answer,
+      semanticSearch,
+      store: {
+        async read(actor, session, before) {
+          if (!canUseBoard(actor.id, session)) return null;
+          const turns = chats.get(`${session}/${actor.id}`) ?? [];
+          return turns.filter(turn => before === undefined || turn.revision < before).slice(-40);
+        },
+        async append(actor, session, turn, revision) {
+          if (!canUseBoard(actor.id, session)) return null;
+          const key = `${session}/${actor.id}`;
+          const turns = chats.get(key) ?? [];
+          if ((turns.at(-1)?.revision ?? 0) !== revision) return 'conflict';
+          const saved = { ...turn, revision: revision + 1 };
+          chats.set(key, [...turns, saved]);
+          return saved;
+        },
+      },
+    },
+    boards: {
+      async read(actor, session) {
+        return canUseBoard(actor.id, session) ? boards.get(`${session}/${actor.id}`) ?? { revision: 0, snapshot: null } : null;
+      },
+      async save(actor, session, revision, snapshot) {
+        if (!canUseBoard(actor.id, session)) return null;
+        const key = `${session}/${actor.id}`;
+        if ((boards.get(key)?.revision ?? 0) !== revision) return 0;
+        boards.set(key, { revision: revision + 1, snapshot });
+        return revision + 1;
+      },
+    },
     identity: {
       async subject(token) { return accounts.has(token) || token === 'new' ? token : null; },
       async account(id) { return accounts.get(id) ?? null; },
@@ -136,6 +174,41 @@ function fixture() {
   return { call, config, pageCount: () => uploadedPageCount };
 }
 
+test('personal board snapshots survive End and are scoped to the authenticated Student and session', async () => {
+  const { call } = fixture();
+  const first = `/${ids.first}/board`;
+  const second = `/${ids.second}/board`;
+  const snapshot = { elements: [{ id: 'note', type: 'text', x: 2, y: 3, width: 5, height: 8, text: 'Private note' }], files: {} };
+  const save = { revision: 0, snapshot };
+
+  expect((await call(first)).status).toBe(401);
+  expect((await call(first, 'owner')).status).toBe(403);
+  expect((await call(first, 'admin', save)).status).toBe(403);
+  const { token: guest } = await (await call('/guest', undefined, { code: 'ABCD23' })).json();
+  expect((await call(first, guest)).status).toBe(403);
+  expect((await call(first, guest, save)).status).toBe(403);
+  expect((await call(first, 'one', save)).status).toBe(404);
+  expect((await call('/join', 'one', { code: 'ABCD23' })).status).toBe(200);
+  expect((await call('/join', 'one', { code: 'EFGH45' })).status).toBe(200);
+  expect((await call('/join', 'two', { code: 'ABCD23' })).status).toBe(200);
+
+  const empty = { revision: 0, snapshot: null };
+  expect(await (await call(first, 'one')).json()).toEqual(empty);
+  expect((await call(first, 'one', { ...save, student_id: 'two' })).status).toBe(400);
+  expect((await call(first, 'one', { ...save, snapshot: { ...snapshot, elements: [{ ...snapshot.elements[0], type: 'embeddable' }] } })).status).toBe(400);
+  expect((await call(first, 'one', { ...save, snapshot: { ...snapshot, elements: [{ ...snapshot.elements[0], text: 'é'.repeat(1024 * 1024) }] } })).status).toBe(413);
+  const saved = await call(first, 'one', save);
+  expect(saved.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(await saved.json()).toEqual({ revision: 1 });
+  expect(await (await call(first, 'two')).json()).toEqual(empty);
+  expect(await (await call(second, 'one')).json()).toEqual(empty);
+  expect((await call(second, 'two')).status).toBe(404);
+  expect((await call(first, 'one', { ...save, snapshot: { elements: [], files: {} } })).status).toBe(409);
+  expect((await call(`/${ids.first}/close`, 'owner', {})).status).toBe(200);
+  expect(await (await call(first, 'one')).json()).toEqual({ revision: 1, snapshot });
+  expect(await (await call(first, 'one', { revision: 1, snapshot: { elements: [], files: {} } })).json()).toEqual({ revision: 2 });
+});
+
 function pdfUpload(body: BlobPart | BlobPart[], name = 'slides.pdf') {
   const upload = new FormData();
   upload.set('title', 'Lecture');
@@ -143,11 +216,17 @@ function pdfUpload(body: BlobPart | BlobPart[], name = 'slides.pdf') {
   return upload;
 }
 
-function onePagePdf() {
+function slidePdf(...texts: string[]) {
+  const slides = texts.length ? texts : [''];
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>',
+    `<< /Type /Pages /Kids [${slides.map((_, index) => `${4 + index * 2} 0 R`).join(' ')}] /Count ${slides.length} >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ...slides.flatMap((slide, index) => {
+      const stream = `BT /F1 14 Tf 20 120 Td (${slide}) Tj ET\n`;
+      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + index * 2} 0 R >>`,
+        `<< /Length ${stream.length} >>\nstream\n${stream}endstream`];
+    }),
   ];
   let content = '%PDF-1.7\n';
   const offsets = objects.map((object, index) => {
@@ -157,8 +236,129 @@ function onePagePdf() {
   });
   const start = content.length;
   const rows = offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
-  return `${content}xref\n0 4\n0000000000 65535 f \n${rows}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+  return `${content}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${rows}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
 }
+
+const onePagePdf = () => slidePdf();
+
+test('semantic retrieval adds a correctly cited paraphrase match from a different slide', async () => {
+  const { call, config } = fixture(async ({ sources }) => {
+    const index = sources.findIndex(source => source.text.includes('Backpropagation'));
+    if (index < 0) return { kind: 'insufficient', answer: 'No relevant text.', citations: [] };
+    return { kind: 'lecture', answer: 'The material describes how weights are updated.',
+      citations: [{ source: index + 1, quote: 'Backpropagation computes weight gradients.' }] };
+  }, async (question, passages) => {
+    expect(question).toBe('Bagaimana jaringan memperbaiki kesalahan prediksi?');
+    expect(passages.some(passage => passage.text.includes('Confidential'))).toBe(false);
+    return passages.map(passage => passage.text.includes('Backpropagation') ? 0.84 : 0.5);
+  });
+  const originalDeck = config.store.deck;
+  let downloads = 0;
+  config.store.deck = async (actor, session, deck) => {
+    if (!await originalDeck(actor, session, deck)) return null;
+    downloads++;
+    return new Response(session === ids.first ? slidePdf('Course overview', 'Sorting algorithm', 'Backpropagation computes weight gradients.')
+      : slidePdf('Confidential material'));
+  };
+  await call('/join', 'one', { code: 'ABCD23' });
+  const response = await call(`/${ids.first}/chat`, 'one', { id: crypto.randomUUID(), revision: 0,
+    question: 'Bagaimana jaringan memperbaiki kesalahan prediksi?', slide: { deck_id: deckIds.first, page: 1 } });
+  expect(response.status).toBe(201);
+  const reply = await response.json();
+  expect(reply.citations).toEqual([{
+    session_id: ids.first, deck_id: deckIds.first, deck_name: 'Graph theory.pdf', page_count: 4, page: 3,
+    quote: 'Backpropagation computes weight gradients.',
+  }]);
+  expect(downloads).toBe(1);
+  await call('/join', 'two', { code: 'ABCD23' });
+  const repeat = await call(`/${ids.first}/chat`, 'two', { id: crypto.randomUUID(), revision: 0,
+    question: 'Bagaimana jaringan memperbaiki kesalahan prediksi?', slide: { deck_id: deckIds.first, page: 1 } });
+  expect(repeat.status).toBe(201);
+  expect(downloads).toBe(1);
+});
+
+test('grounded chat prioritizes the marked slide, cites authorized history and resumes privately after End', async () => {
+  const seen: Parameters<AskModel>[0][] = [];
+  let mode: 'valid' | 'bad-source' | 'bad-quote' | 'offline' | 'general' = 'valid';
+  const { call, config } = fixture(async input => {
+    seen.push(input);
+    if (mode === 'offline') throw new Error('Provider failed');
+    if (mode === 'general') return { kind: 'general', answer: 'General explanation.', citations: [] };
+    if (mode === 'bad-source') return { kind: 'lecture', answer: 'Invalid source.', citations: [{ source: 99, quote: 'Layer' }] };
+    if (mode === 'bad-quote') return { kind: 'lecture', answer: 'Invalid quote.', citations: [{ source: 1, quote: 'Made up evidence' }] };
+    return { kind: 'lecture', answer: 'Layer example from class.', citations: input.sources.map((source, index) =>
+      ({ source: index + 1, quote: source.text })) };
+  });
+  const originalDeck = config.store.deck;
+  config.store.deck = async (actor, session, deck) => await originalDeck(actor, session, deck)
+    ? new Response(session === ids.first ? slidePdf('Layer one notes', 'Layer selected notes', 'Unrelated slide', '')
+      : slidePdf('Layer archive notes', '', '', '', '')) : null;
+  const chat = `/${ids.first}/chat`;
+  const prompt = { id: crypto.randomUUID(), revision: 0, question: 'Explain the layer from class',
+    includeHistory: true,
+    slide: { deck_id: deckIds.first, page: 2 }, area: [[0, 0], [0.9, 0], [0.9, 0.8], [0, 0.8]] };
+  expect((await call(chat)).status).toBe(401);
+  expect((await call(chat, 'owner', prompt)).status).toBe(403);
+  expect((await call(chat, 'admin')).status).toBe(403);
+  const { token: guest } = await (await call('/guest', undefined, { code: 'ABCD23' })).json();
+  expect((await call(chat, guest)).status).toBe(403);
+  expect((await call(chat, 'two', prompt)).status).toBe(404);
+  await call('/join', 'one', { code: 'ABCD23' });
+  await call('/join', 'one', { code: 'EFGH45' });
+  await call('/join', 'two', { code: 'ABCD23' });
+  expect((await call(chat, 'one', { ...prompt, slide: { deck_id: deckIds.second, page: 1 } })).status).toBe(422);
+  expect((await call(chat, 'one', { ...prompt, slide: { deck_id: deckIds.first, page: 5 } })).status).toBe(422);
+  expect((await call(chat, 'one', { ...prompt, area: [[-1, 0], [0, 1], [1, 1]] })).status).toBe(400);
+  const first = await call(chat, 'one', prompt);
+  expect(first.status).toBe(201);
+  const turn = await first.json();
+  expect(seen[0].marked).toBe(true);
+  expect(turn.citations.map((source: { deck_id: string; page: number; quote: string }) => [source.deck_id, source.page, source.quote])).toEqual([
+    [deckIds.first, 2, 'Layer selected notes'],
+    [deckIds.first, 1, 'Layer one notes'],
+    [deckIds.second, 1, 'Layer archive notes'],
+  ]);
+  expect(await (await call(chat, 'one', prompt)).json()).toEqual(turn);
+  expect(seen.length).toBe(1);
+  expect((await call(chat, 'one', { ...prompt, id: crypto.randomUUID() })).status).toBe(409);
+  expect(await (await call(chat, 'two')).json()).toEqual({ turns: [], available: true });
+  expect(await (await call(`/${ids.second}/chat`, 'one')).json()).toEqual({ turns: [], available: true });
+  await call(chat, 'two', { ...prompt, id: crypto.randomUUID() });
+  expect(seen.at(-1)?.sources.every(source => source.session_id === ids.first)).toBe(true);
+  expect(seen.at(-1)?.history).toEqual([]);
+  const modelCalls = seen.length;
+  const blank = await call(chat, 'two', { ...prompt, id: crypto.randomUUID(), revision: 1, area: [[0.85, 0.85], [1, 0.85], [1, 1]] });
+  expect(blank.status).toBe(201);
+  expect(await blank.json()).toMatchObject({ kind: 'insufficient', citations: [] });
+  expect(seen.length).toBe(modelCalls);
+
+  await call(`/${ids.first}/close`, 'owner', {});
+  const history = await call(chat, 'one');
+  expect(history.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(await history.json()).toEqual({ turns: [turn], available: true });
+  const followup = { ...prompt, id: crypto.randomUUID(), revision: 1, question: 'Explain this layer further' };
+  mode = 'bad-source';
+  expect((await call(chat, 'one', followup)).status).toBe(502);
+  mode = 'bad-quote';
+  expect((await call(chat, 'one', followup)).status).toBe(502);
+  mode = 'offline';
+  expect((await call(chat, 'one', followup)).status).toBe(502);
+  expect(await (await call(chat, 'one')).json()).toEqual({ turns: [turn], available: true });
+  mode = 'general';
+  expect((await call(chat, 'one', followup)).status).toBe(201);
+  expect(seen.at(-1)?.history).toEqual([{ question: turn.question, answer: turn.answer }]);
+  const general = (await (await call(chat, 'one')).json()).turns.at(-1);
+  expect(general.kind).toBe('general');
+  expect(general.citations).toEqual([]);
+
+  const handler = createHandler(undefined, undefined, { ...config, chat: { ...config.chat!, answer: undefined } });
+  const response = await handler(new Request(`http://localhost/api/lectures${chat}`, { headers: { Authorization: 'Bearer one' } }));
+  expect(await response.json()).toEqual({ turns: [turn, general], available: false });
+  const { includeHistory: _, ...defaultPrompt } = prompt;
+  expect((await call(chat, 'one', { ...defaultPrompt, id: crypto.randomUUID(), revision: 2 })).status).toBe(201);
+  expect(seen.at(-1)?.sources.every(source => source.session_id === ids.first)).toBe(true);
+  expect(seen.at(-1)?.history.some(item => item.answer === turn.answer)).toBe(false);
+});
 
 test('a verified cookie subject can read sessions without a browser bearer and cannot register roles', async () => {
   const { config } = fixture();

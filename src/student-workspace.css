@@ -118,6 +118,30 @@
   border: 1px solid #dfe9ef; border-radius: 12px; background: #fbfdff; box-shadow: var(--student-shadow);
 }
 .student-actions .ask-ai { background: #d7eeed; border-color: #badfd9; color: #164f49; }
+.board-load { position: absolute; inset: 40% 16px auto; text-align: center; }
+.personal-board-save { position: relative; }
+.personal-board-save p { position: absolute; bottom: 100%; right: 0; width: max-content; max-width: min(240px, 75vw); padding: 6px 8px; border-radius: 8px; background: #fbfdff; font-size: 12px; }
+.personal-board-save p:empty { display: none; }
+.student-stage:has(.student-slide-detail) .personal-board-save { display: none; }
+.lecture-chat .assistant-star { color: inherit; font: inherit; }
+.lecture-assistant-intro { display: grid; gap: 12px; min-width: 0; }
+.assistant-slide { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.assistant-slide .chip { flex: none; }
+.assistant-deck { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.lecture-chat .chip:enabled:hover { background: #e1e7fa; }
+.lecture-chat .chat-turn, .lecture-chat .chat-context { width: 100%; overflow-wrap: anywhere; }
+.lecture-chat .chat-turn p { white-space: pre-wrap; }
+.lecture-chat .chat-turn .message { margin-top: 6px; }
+.lecture-chat .chat-turn ul { display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 6px 0; list-style: none; }
+.lecture-chat .chat-turn li { min-width: 0; }
+.lecture-chat .chat-turn li button { text-align: left; overflow-wrap: anywhere; }
+.lecture-chat .chat-context { display: grid; justify-items: start; gap: 6px; border-top: 1px solid #dfe9ef; padding-top: 6px; }
+.chat-history-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.lecture-source { width: min(850px, 92vw); max-height: 90dvh; padding: 16px; border: 1px solid #dfe9ef; border-radius: 16px; color: #1b2440; }
+.lecture-source::backdrop { background: #1b244080; }
+.lecture-source header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lecture-source h2 { font-size: 17px; overflow-wrap: anywhere; }
+.lecture-source blockquote { margin: 10px 0 0; overflow-wrap: anywhere; }
 .student-actions > button:hover, .student-actions > div > button:hover, .student-actions button[aria-expanded='true'] { background: #cae9e4; }
 .student-actions .assistant, .lecturer-help {
   position: absolute; inset: auto 0 calc(100% + 8px) auto; width: min(350px, calc(100vw - 48px));

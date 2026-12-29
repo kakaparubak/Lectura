@@ -8,6 +8,7 @@ import type { LivePosition } from '../server/sessions';
 import type { Connection, LiveSession, SlidePosition } from './live-session';
 import { useSessionDeck } from './live-session';
 import { StudentDiscussion } from './discussion';
+import { LectureChat } from './lecture-chat';
 import { Radio, RadioTower, Layers } from 'lucide-react';
 import { SlideInk } from './slide-ink';
 import type { SlideInkStore } from './slide-ink';
@@ -52,9 +53,10 @@ export function Slides({ sharedDeck, ...workspace }: SlideWorkspace & { sharedDe
   </section>;
 }
 
-export function SessionSlides({ session, position, connection, actions, lecturerOpen, onLecturerOpen, ...workspace }: SlideWorkspace & {
+export function SessionSlides({ session, position, connection, actions, lecturerOpen, onLecturerOpen, aiActions, aiOpen, onAiOpen, ...workspace }: SlideWorkspace & {
   session: LiveSession; position?: LivePosition; connection: Connection; actions: HTMLDivElement | null;
   lecturerOpen: boolean; onLecturerOpen: (open: boolean) => void;
+  aiActions: HTMLDivElement | null; aiOpen: boolean; onAiOpen: (open: boolean) => void;
 }) {
   const [follow, setFollow] = useState(true);
   const [selection, setSelection] = useState<SlidePosition>();
@@ -92,7 +94,10 @@ export function SessionSlides({ session, position, connection, actions, lecturer
       }}><RadioTower size={14} aria-hidden="true" /> Jump to Live</button></div>
     </div>
   </section>{actions && position && connection !== 'unavailable' && session.role === 'student' && createPortal(
-    <StudentDiscussion session={session} decks={position.decks} viewing={viewing} ended={!!position.closed_at} open={lecturerOpen} setOpen={onLecturerOpen} />, actions)}</>;
+    <StudentDiscussion session={session} decks={position.decks} viewing={viewing} ended={!!position.closed_at} open={lecturerOpen} setOpen={onLecturerOpen} />, actions)}
+    {aiActions && connection !== 'unavailable' && session.role === 'student' && createPortal(
+      <LectureChat session={session} decks={position?.decks ?? []} viewing={viewing} open={aiOpen} setOpen={onAiOpen} />, aiActions)}
+  </>;
 }
 
 function ExpandedSlide({ deck, page, slideKey, ink, toolbar, close }: Pick<SlideWorkspace, 'ink' | 'toolbar'> & { deck: PDFDocumentProxy; page: number; slideKey: string; close: () => void }) {

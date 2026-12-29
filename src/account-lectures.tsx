@@ -30,8 +30,9 @@ function inviteUrl(code: string) {
   return url.href;
 }
 
-export function AccountLectures({ onSession, lecturerView = false, connection, closed }: {
+export function AccountLectures({ onSession, lecturerView = false, connection, closed, canLeave = () => true }: {
   onSession: (session?: LiveSession) => void; lecturerView?: boolean; connection?: Connection; closed?: { id: string; at: string };
+  canLeave?: () => boolean;
 }) {
   const demo = useContext(DemoSession);
   const signedInEmail = demo?.user.email;
@@ -143,7 +144,7 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
 
   function submitSession(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !account) return;
+    if (!token || !account || !canLeave()) return;
     const data = new FormData(event.currentTarget);
     void run(async () => {
       const path = account.role === 'lecturer' ? '' : '/join';
@@ -274,14 +275,15 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
               });
             }}>End class</button>}
           </>}
-          {!lecturer && <button disabled={busy} onClick={() => setSelected(undefined)}>Leave class</button>}
+          {!lecturer && <button disabled={busy} onClick={() => { if (canLeave()) setSelected(undefined); }}>Leave class</button>}
         </div>}
         <h3>History</h3>
         {items.length === 0 ? <p>No lectures yet.</p> : <ul>{items.map(item => <li key={item.id}>
-          <button disabled={busy} onClick={() => token && void run(() => openLecture(item, token))}>{item.title}{item.closed_at ? ' (ended)' : ''}</button>
+          <button disabled={busy} onClick={() => token && (selected?.id === item.id || canLeave()) && void run(() => openLecture(item, token))}>{item.title}{item.closed_at ? ' (ended)' : ''}</button>
         </li>)}</ul>}
       </>)}
       {token && <button disabled={busy} onClick={() => void run(async () => {
+        if (!canLeave()) return;
         if (demo) { await demo.signOut(); return; }
         const result = await auth?.signOut({ scope: 'local' });
         if (result?.error) throw result.error;

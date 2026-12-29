@@ -110,13 +110,14 @@ function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
 
 
 
-export function Lectures({ onDeck, onEnded, onSession, lecturerView, connection, closed }: {
+export function Lectures({ onDeck, onEnded, onSession, lecturerView, connection, closed, canLeave }: {
   onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, at: string) => void;
   onSession: (session?: LiveSession) => void; lecturerView?: boolean; connection?: Connection;
   closed?: { id: string; at: string };
+  canLeave?: () => boolean;
 }) {
   return accountSessionsEnabled
-    ? <AccountLectures onSession={onSession} lecturerView={lecturerView} connection={connection} closed={closed} />
+    ? <AccountLectures onSession={onSession} lecturerView={lecturerView} connection={connection} closed={closed} canLeave={canLeave} />
     : <PrivateLectures onDeck={onDeck} onEnded={onEnded} />;
 }
 

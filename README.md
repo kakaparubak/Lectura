@@ -61,4 +61,18 @@ The account-session contract uses `/api/lectures`. `GET /me` returns the account
 - Before publishing, check that the projector has only the slide. Use an anonymous question to check the public label. To audit a sender lookup, use the session and question IDs in **Reference for Admin** and the Admin panel. The app logs successful author lookups.
 - AI moderation requires a model and configuration. The Queue displays **Moderation unavailable** while those are pending. Keep manual review before publication.
 
-`bun test` exercises the API contract with fixtures. Persistence of personal notes/chat and grounded Ask AI remain subsequent P0 tasks. Verification against a configured Google and Supabase development project is still needed.
+### Personal whiteboard history
+
+Apply `202612270005_student_boards.sql` to the Lectura development database before testing this feature with Supabase. Join a lecture as a registered Student, draw or write on the whiteboard, then select **Save whiteboard** and wait for **Saved**. After the lecturer ends the class, reload and reopen it from **Lectures → History** to continue editing.
+
+The snapshot covers the personal whiteboard for that class. Saving requires Student membership and a current revision. If another tab saves first, the previous tab keeps its draft visible and reports the conflict. Guest boards and ink drawn directly on PDF slides remain temporary.
+
+### Ask AI and chat history
+
+Apply `202612270006_student_chat.sql` to the Lectura development database. Ask AI reads text from the selected PDF slide or marked area, then searches other slides in the class. Enable **Search previous classes** to also search authorized material from History. It answers in English and keeps citation quotes in the original language. Select a citation to open its exact deck and page without leaving the chat or changing Auto-follow. Answers based on general knowledge or insufficient evidence are labeled separately. The backend caches a bounded number of extracted pages in memory, keyed by immutable deck ID, after checking session access on each request. The cache is rebuilt on demand after restart. Marked areas without readable text return an explicit insufficient-evidence message instead of falling back to other slides. Vision and OCR are not included.
+
+To enable model calls, set `LECTURA_AI_PROVIDER`, `LECTURA_AI_MODEL`, and `LECTURA_AI_API_KEY` on the API server using an approved demo model and credential. The supported provider identifiers are `openai`, `anthropic`, and `google`. Keep the key server-side. Ask AI remains unavailable until all three values identify a configured model. Chat History still opens when model calls are unavailable. Use only material approved for transmission to the selected provider. Configure per-client request limits before enabling Ask AI on a public deployment.
+
+To enable semantic retrieval, set `LECTURA_AI_EMBEDDING_DIR` to the local directory containing the tokenizer and quantized ONNX files for [multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78). The directory must contain the repository's tokenizer and config files and `onnx/model_quantized.onnx`. The search runs on the API host without an embedding API key. It combines similarity by meaning with keyword matches and searches a bounded range of accessible pages. Keyword search is available when the embedding model is absent or fails to load.
+
+Chat is private to the Student and class. End the class and reopen it from **Lectures → History** to continue the conversation. `bun test` checks the API with fixture PDFs and an injected model. Production calls use Pi Agent Core.
