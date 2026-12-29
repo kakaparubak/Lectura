@@ -43,41 +43,38 @@ function inside(x: number, y: number, polygon: Lasso) {
   return enclosed;
 }
 
-async function scanDeck(file: Response, pages: number[], signal: AbortSignal, marked?: { page: number; area: Lasso }) {
+type TextItem = { text: string; x: number; y: number };
+const pageIndexes = new WeakMap<SessionStore, Map<string, TextItem[]>>();
+
+async function scanDeck(bytes: ArrayBuffer, pages: number[], signal: AbortSignal, save: (page: number, items: TextItem[]) => void) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   signal.throwIfAborted();
-  const data = new Uint8Array(await file.arrayBuffer());
-  signal.throwIfAborted();
+  const data = new Uint8Array(bytes.slice(0));
   const task = getDocument({ data, stopAtErrors: true, disableFontFace: true, standardFontDataUrl, cMapUrl, verbosity: 0 });
   const stop = () => { void task.destroy().catch(() => undefined); };
   signal.addEventListener('abort', stop, { once: true });
   try {
-    signal.throwIfAborted();
     const pdf = await task.promise;
-    const results: { page: number; text: string }[] = [];
     for (const page of pages) {
       signal.throwIfAborted();
-      if (page > pdf.numPages) continue;
+      if (page > pdf.numPages) { save(page, []); continue; }
       const slide = await pdf.getPage(page);
       const viewport = slide.getViewport({ scale: 1 });
-      const area = marked?.page === page ? marked.area : undefined;
-      const items = await slide.getTextContent();
-      let content = '';
-      for (const item of items.items) {
-        if (!('str' in item)) continue;
-        if (area) {
-          const [a, b, , , x, y] = item.transform;
-          const length = Math.hypot(a, b) || 1;
-          const [px, py] = viewport.convertToViewportPoint(x + a * item.width / (2 * length), y + b * item.width / (2 * length));
-          if (!inside(px / viewport.width, py / viewport.height, area)) continue;
-        }
-        content += `${item.str} `;
-        if (content.length >= 10_000) break;
+      const indexed: TextItem[] = [];
+      let size = 0;
+      for (const item of (await slide.getTextContent()).items) {
+        if (!('str' in item) || !item.str.trim()) continue;
+        const [a, b, , , x, y] = item.transform;
+        const length = Math.hypot(a, b) || 1;
+        const [px, py] = viewport.convertToViewportPoint(x + a * item.width / (2 * length), y + b * item.width / (2 * length));
+        const text = item.str.slice(0, 10_000 - size);
+        indexed.push({ text, x: px / viewport.width, y: py / viewport.height });
+        size += text.length;
+        if (size >= 10_000 || indexed.length >= 512) break;
       }
-      results.push({ page, text: normalize(content.slice(0, 10_000)) });
+      save(page, indexed);
       slide.cleanup();
     }
-    return results;
   } finally {
     signal.removeEventListener('abort', stop);
     await task.destroy();
@@ -85,10 +82,14 @@ async function scanDeck(file: Response, pages: number[], signal: AbortSignal, ma
 }
 
 export async function findLectureMaterial(store: SessionStore, actor: Student, session: string, live: LivePosition,
-    anchor: SlideAnchor, area: Lasso | undefined, question: string, signal: AbortSignal, semanticSearch?: SemanticSearch): Promise<Material[]> {
+    anchor: SlideAnchor, area: Lasso | undefined, question: string, signal: AbortSignal, semanticSearch?: SemanticSearch,
+    includeHistory = false): Promise<Material[]> {
   const query = [...new Set(words(question).filter(word => !common.has(word)))].slice(0, 24);
   const selected = live.decks.find(deck => deck.id === anchor.deck_id)!;
   const found: Material[] = [];
+  const sharedIndex = pageIndexes.get(store) ?? new Map<string, TextItem[]>();
+  pageIndexes.set(store, sharedIndex);
+  let lastDownload: { key: string; bytes: ArrayBuffer } | undefined;
   async function addMatches(results: Material[]) {
     const matches = results.map(source => {
       const vocabulary = new Set(words(source.text));
@@ -125,9 +126,30 @@ export async function findLectureMaterial(store: SessionStore, actor: Student, s
   async function readDeck(sessionId: string, deck: SessionDeck, pages: number[], mark?: { page: number; area: Lasso }) {
     if (!pages.length) return [];
     signal.throwIfAborted();
-    const file = await store.deck(actor, sessionId, deck.id);
-    if (!file) return [];
-    const slides = await scanDeck(file, pages, signal, mark);
+    // Callers only pass immutable deck IDs from the student's authorized live state.
+    const key = `${sessionId}/${deck.id}`;
+    const pageKey = (page: number) => `${key}/${page}`;
+    const entries = new Map<number, TextItem[]>();
+    for (const page of pages) {
+      const items = sharedIndex.get(pageKey(page));
+      if (items) entries.set(page, items);
+    }
+    const missing = pages.filter(page => !entries.has(page));
+    if (missing.length) {
+      if (lastDownload?.key !== key) {
+        const file = await store.deck(actor, sessionId, deck.id);
+        if (!file) return [];
+        lastDownload = { key, bytes: await file.arrayBuffer() };
+      }
+      await scanDeck(lastDownload.bytes, missing, signal, (page, items) => {
+        entries.set(page, items);
+        sharedIndex.set(pageKey(page), items);
+        while (sharedIndex.size > 512) sharedIndex.delete(sharedIndex.keys().next().value!);
+      });
+    }
+    const slides = pages.map(page => ({ page, text: normalize((entries.get(page) ?? [])
+      .filter(item => mark?.page !== page || inside(item.x, item.y, mark.area))
+      .map(item => item.text).join(' ')) }));
     return slides.filter(slide => slide.text).map(slide => ({
       ...slide, session_id: sessionId, deck_id: deck.id, deck_name: deck.name, page_count: deck.page_count,
     }));
@@ -151,6 +173,7 @@ export async function findLectureMaterial(store: SessionStore, actor: Student, s
   }
 
   const anchorText = await readDeck(session, selected, [anchor.page], area ? { page: anchor.page, area } : undefined);
+  if (area && !anchorText.length) return [];
   if (anchorText[0]) {
     const source = anchorText[0];
     const term = query.find(value => source.text.toLowerCase().includes(value)) ?? '';
@@ -160,7 +183,7 @@ export async function findLectureMaterial(store: SessionStore, actor: Student, s
   if (!query.length && !semanticSearch) return found;
   const here = await search(session, [selected, ...live.decks.filter(deck => deck.id !== selected.id)], semanticSearch ? 88 : 48, anchor);
   await addMatches(here);
-  if (found.length < 4) {
+  if (includeHistory && found.length < 4) {
     const prior: Material[] = [];
     const history = await store.history(actor);
     for (const item of history.filter(item => item.id !== session).slice(0, 3)) {

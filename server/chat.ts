@@ -86,10 +86,18 @@ export function createChatHandler({ store, answer, semanticSearch }: ChatConfig,
       if (!deck || anchor.page > deck.page_count) return json({ error: 'This slide is unavailable in this class.' }, 422);
       if (input.area !== undefined && (!input.slide || !validLasso(input.area))) return json({ error: 'Mark a valid region on the selected slide.' }, 400);
       const area = validLasso(input.area) ? input.area : undefined;
-      const sources = await findLectureMaterial(sessions, actor, session, live, anchor, area, question, signal, semanticSearch);
+      const includeHistory = input.includeHistory === true;
+      const sources = await findLectureMaterial(sessions, actor, session, live, anchor, area, question, signal, semanticSearch, includeHistory);
+      if (area && sources.length === 0) {
+        signal.throwIfAborted();
+        const saved = await store.append(actor, session, { id, question, kind: 'insufficient', citations: [],
+          answer: 'I found no readable PDF text in the marked area. I cannot inspect images or drawings yet. Try asking about selectable text or describing the diagram.' }, input.revision);
+        return saved === 'conflict' ? conflict() : saved ? json(saved, 201) : missing();
+      }
       const access = new Map<string, boolean>([[session, true]]);
       const history: { question: string; answer: string }[] = [];
       for (const turn of turns.slice(-4)) {
+        if (!includeHistory && turn.citations.some(citation => citation.session_id !== session)) continue;
         for (const citation of turn.citations) {
           if (!access.has(citation.session_id)) access.set(citation.session_id, !!await sessions.read(actor, citation.session_id));
         }

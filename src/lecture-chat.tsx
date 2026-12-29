@@ -13,7 +13,7 @@ import { requestSession, SessionError } from './session-api';
 type ChatPage = { turns: ChatTurn[]; available: boolean };
 type PendingTurn = { signature: string; id: string };
 
-export const assistantPrompts = ['Explain this slide', 'Help with my diagram', 'Give me an example'];
+const assistantPrompts = ['Explain this slide', 'Summarize the key terms', 'Give me an example'];
 
 function SourceDialog({ session, source, close }: { session: LiveSession; source: Citation; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -34,6 +34,7 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
   const path = `/${session.id}/chat`;
   const [chat, setChat] = useState<ChatPage>();
   const [question, setQuestion] = useState('');
+  const [includeHistory, setIncludeHistory] = useState(false);
   const [marked, setMarked] = useState<{ slide: SlidePosition; area: Lasso | null }>();
   const [source, setSource] = useState<Citation>();
   const [error, setError] = useState('');
@@ -91,7 +92,7 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!chat?.available || !question.trim() || controller.current) return;
-    const payload = { question: question.trim(), slide: selected, area: marked?.area ?? undefined, revision: last ?? 0 };
+    const payload = { question: question.trim(), slide: selected, area: marked?.area ?? undefined, includeHistory, revision: last ?? 0 };
     const signature = JSON.stringify(payload);
     if (retry.current?.signature !== signature) retry.current = { signature, id: crypto.randomUUID() };
     const request = new AbortController();
@@ -131,7 +132,7 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
           {deck && <span className="assistant-deck" title={deck.name}>{deck.name}</span>}
         </div>
         {chat?.available && <>
-          {!chat.turns.length && <p className="message">Which step do you want to go over? Ask about this slide or another topic from the lecture.</p>}
+          {!chat.turns.length && <p className="message">Ask about readable PDF text. Images and whiteboard drawings are not supported yet.</p>}
           <div className="student-suggestions">
             <strong>Suggested prompts</strong>
             <div className="suggestions">
@@ -172,6 +173,8 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
           </>}
         </section>}
       </div>
+      {chat?.available && <label><input type="checkbox" checked={includeHistory} disabled={!!busy}
+        onChange={event => setIncludeHistory(event.target.checked)} /> Search previous classes</label>}
       {chat?.available && <form onSubmit={send}>
         <textarea ref={composer} aria-label="Question for the assistant" maxLength={1500} rows={1} placeholder="Ask about this slide…"
           value={question} disabled={busy === 'asking'} onChange={event => setQuestion(event.target.value)}

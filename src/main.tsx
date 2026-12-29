@@ -20,7 +20,7 @@ import './student-workspace.css';
 import { ArrowUpRight, Circle, Eraser, MessageCircle, MousePointer2, Pencil, Sparkles, Square, Type } from 'lucide-react';
 import { useSlideInk } from './slide-ink';
 import { usePersonalBoard } from './personal-board';
-import { assistantPrompts } from './lecture-chat';
+import { allowBoardExit } from './board-navigation';
 
 type ExcalidrawImperativeAPI = Parameters<NonNullable<ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 
@@ -113,6 +113,8 @@ function App() {
     <nav className="student-nav" aria-label="Student navigation">
       <div className="student-brand">Lectura</div>
       <Lectures onDeck={setSharedDeck} onSession={setSession} connection={live.connection}
+        canLeave={() => allowBoardExit(personalBoard.dirty, personalBoard.saving, () =>
+          window.confirm('Discard unsaved whiteboard changes? Choose Cancel to stay and save them.'))}
         closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined} />
       <button className="student-nav-link" type="button" disabled>Analytics</button>
       <button className="student-nav-link" type="button" disabled>Settings</button>
@@ -163,7 +165,7 @@ function App() {
         {slide && <span className="chip">Slide {String(slide).padStart(2, '0')}</span>}
         <p className="message">Which step do you want to go over? Select an arrow on your board, then ask about it.</p>
         <div className="student-suggestions"><strong>Suggested prompts</strong><div className="suggestions">
-          {assistantPrompts.map(text => <button className="chip" type="button" key={text} onClick={() => setQuestion(text)}>{text}</button>)}
+          <button className="chip" type="button" onClick={() => setQuestion('Reverse this arrow')}>Reverse this arrow</button>
         </div></div>
         <p className="note">Private test: Pi can only reverse a selected arrow. Only your question and that arrow’s ID and arrowheads are sent.</p>
         <p role="status">{status}</p>

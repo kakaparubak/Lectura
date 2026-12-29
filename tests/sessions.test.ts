@@ -253,9 +253,13 @@ test('semantic retrieval adds a correctly cited paraphrase match from a differen
     return passages.map(passage => passage.text.includes('Backpropagation') ? 0.84 : 0.5);
   });
   const originalDeck = config.store.deck;
-  config.store.deck = async (actor, session, deck) => await originalDeck(actor, session, deck)
-    ? new Response(session === ids.first ? slidePdf('Course overview', 'Sorting algorithm', 'Backpropagation computes weight gradients.')
-      : slidePdf('Confidential material')) : null;
+  let downloads = 0;
+  config.store.deck = async (actor, session, deck) => {
+    if (!await originalDeck(actor, session, deck)) return null;
+    downloads++;
+    return new Response(session === ids.first ? slidePdf('Course overview', 'Sorting algorithm', 'Backpropagation computes weight gradients.')
+      : slidePdf('Confidential material'));
+  };
   await call('/join', 'one', { code: 'ABCD23' });
   const response = await call(`/${ids.first}/chat`, 'one', { id: crypto.randomUUID(), revision: 0,
     question: 'Bagaimana jaringan memperbaiki kesalahan prediksi?', slide: { deck_id: deckIds.first, page: 1 } });
@@ -265,6 +269,12 @@ test('semantic retrieval adds a correctly cited paraphrase match from a differen
     session_id: ids.first, deck_id: deckIds.first, deck_name: 'Graph theory.pdf', page_count: 4, page: 3,
     quote: 'Backpropagation computes weight gradients.',
   }]);
+  expect(downloads).toBe(1);
+  await call('/join', 'two', { code: 'ABCD23' });
+  const repeat = await call(`/${ids.first}/chat`, 'two', { id: crypto.randomUUID(), revision: 0,
+    question: 'Bagaimana jaringan memperbaiki kesalahan prediksi?', slide: { deck_id: deckIds.first, page: 1 } });
+  expect(repeat.status).toBe(201);
+  expect(downloads).toBe(1);
 });
 
 test('grounded chat prioritizes the marked slide, cites authorized history and resumes privately after End', async () => {
@@ -285,6 +295,7 @@ test('grounded chat prioritizes the marked slide, cites authorized history and r
       : slidePdf('Layer archive notes', '', '', '', '')) : null;
   const chat = `/${ids.first}/chat`;
   const prompt = { id: crypto.randomUUID(), revision: 0, question: 'Explain the layer from class',
+    includeHistory: true,
     slide: { deck_id: deckIds.first, page: 2 }, area: [[0, 0], [0.9, 0], [0.9, 0.8], [0, 0.8]] };
   expect((await call(chat)).status).toBe(401);
   expect((await call(chat, 'owner', prompt)).status).toBe(403);
@@ -315,6 +326,11 @@ test('grounded chat prioritizes the marked slide, cites authorized history and r
   await call(chat, 'two', { ...prompt, id: crypto.randomUUID() });
   expect(seen.at(-1)?.sources.every(source => source.session_id === ids.first)).toBe(true);
   expect(seen.at(-1)?.history).toEqual([]);
+  const modelCalls = seen.length;
+  const blank = await call(chat, 'two', { ...prompt, id: crypto.randomUUID(), revision: 1, area: [[0.85, 0.85], [1, 0.85], [1, 1]] });
+  expect(blank.status).toBe(201);
+  expect(await blank.json()).toMatchObject({ kind: 'insufficient', citations: [] });
+  expect(seen.length).toBe(modelCalls);
 
   await call(`/${ids.first}/close`, 'owner', {});
   const history = await call(chat, 'one');
@@ -338,6 +354,10 @@ test('grounded chat prioritizes the marked slide, cites authorized history and r
   const handler = createHandler(undefined, undefined, { ...config, chat: { ...config.chat!, answer: undefined } });
   const response = await handler(new Request(`http://localhost/api/lectures${chat}`, { headers: { Authorization: 'Bearer one' } }));
   expect(await response.json()).toEqual({ turns: [turn, general], available: false });
+  const { includeHistory: _, ...defaultPrompt } = prompt;
+  expect((await call(chat, 'one', { ...defaultPrompt, id: crypto.randomUUID(), revision: 2 })).status).toBe(201);
+  expect(seen.at(-1)?.sources.every(source => source.session_id === ids.first)).toBe(true);
+  expect(seen.at(-1)?.history.some(item => item.answer === turn.answer)).toBe(false);
 });
 
 test('a verified cookie subject can read sessions without a browser bearer and cannot register roles', async () => {
