@@ -10,8 +10,8 @@ import { AccountLectures, accountSessionsEnabled } from './account-lectures';
 import { useLiveSession, useSessionDeck } from './live-session';
 import type { Connection, LiveSession } from './live-session';
 import { LecturerQuestions } from './discussion';
-
 import type { LiveState } from '../server/lectures';
+import { ChartSpline, Play, Settings } from 'lucide-react';
 
 export type LectureDeck = { id: string; file: File; live: LiveState; readLive: (signal: AbortSignal) => Promise<LiveState>; advance: (page: number) => Promise<LiveState>; end: () => Promise<void> };
 
@@ -263,9 +263,9 @@ export function LecturerWorkspace() {
   return <main className="lecturer" aria-label="Lectura lecturer workspace">
     <nav className="lec-side">
       <p className="lec-brand">Lectura</p>
-      <span className="lec-nav active">▶ Live Session</span>
-      <span className="lec-nav2">▥ Analytics</span>
-      <span className="lec-nav2">⚙ Settings</span>
+      <span className="lec-nav active"><Play size={14} aria-hidden="true" /> Live Session</span>
+      <span className="lec-nav2"><ChartSpline size={14} aria-hidden="true" /> Analytics</span>
+      <span className="lec-nav2"><Settings size={14} aria-hidden="true" /> Settings</span>
       <div className="lec-session"><small>Live session</small>{activeFile ? activeFile.name.replace(/\.pdf$/i, '') : 'No lecture yet'}</div>
       {!accountSessionsEnabled && <div className="lec-class">● LQ01<br />Data Structures<small>30 students (sample)</small></div>}
       <button type="button" className="lec-end" onClick={() => {

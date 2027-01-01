@@ -9,10 +9,10 @@ import type { Connection, LiveSession, SlidePosition } from './live-session';
 import { useSessionDeck } from './live-session';
 import { StudentDiscussion } from './discussion';
 import { LectureChat } from './lecture-chat';
-import { Radio, RadioTower, Layers } from 'lucide-react';
 import { SlideInk } from './slide-ink';
 import type { SlideInkStore } from './slide-ink';
 import type { ComponentProps, CSSProperties } from 'react';
+import { Radio, RadioTower, Layers, X } from 'lucide-react';
 
 GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -60,6 +60,7 @@ export function SessionSlides({ session, position, connection, actions, lecturer
 }) {
   const [follow, setFollow] = useState(true);
   const [selection, setSelection] = useState<SlidePosition>();
+  const [controlsOpen, setControlsOpen] = useState(true);
   const viewing = follow ? position : selection;
   const deck = position?.decks.find(item => item.id === viewing?.deck_id);
   const liveDeck = position?.decks.find(item => item.id === position.deck_id);
@@ -77,7 +78,9 @@ export function SessionSlides({ session, position, connection, actions, lecturer
       controlled={{ page: viewing.page, change: page => navigate({ deck_id: deck.id, page }),
         live: connected && position.deck_id === deck.id ? position.page : undefined }} />}
     {deck && !opened.file && (opened.error ? <p className="slide-status" role="alert">{opened.error} <button onClick={opened.retry}>Retry</button></p> : <p className="slide-status" role="status">Opening {deck.name}…</p>)}
+    {!controlsOpen ? <button className="session-open" type="button" onClick={() => setControlsOpen(true)}><Radio size={14} aria-hidden="true" /> Live</button> :
     <div className="session-controls" aria-label="Live slide controls">
+    <button className="session-close" type="button" aria-label="Close live controls" onClick={() => setControlsOpen(false)}><X size={14} aria-hidden="true" /></button>
       <span role="status" className="live-status" data-live={connected}><Radio size={15} aria-hidden="true" />{connection === 'unavailable' ? 'Session ended or unavailable' : position?.closed_at
         ? `Ended · ${liveLabel}` : connection === 'reconnecting' ? (liveLabel ? `Reconnecting · Last known: ${liveLabel}` : 'Reconnecting…')
           : connected ? `Live · ${liveLabel}` : 'Connecting…'}</span>
@@ -92,7 +95,7 @@ export function SessionSlides({ session, position, connection, actions, lecturer
       <button type="button" disabled={!connected || (viewing?.deck_id === position.deck_id && viewing.page === position.page)} onClick={() => {
         if (position) setSelection({ deck_id: position.deck_id, page: position.page });
       }}><RadioTower size={14} aria-hidden="true" /> Jump to Live</button></div>
-    </div>
+    </div>}
   </section>{actions && position && connection !== 'unavailable' && session.role === 'student' && createPortal(
     <StudentDiscussion session={session} decks={position.decks} viewing={viewing} ended={!!position.closed_at} open={lecturerOpen} setOpen={onLecturerOpen} />, actions)}
     {aiActions && connection !== 'unavailable' && session.role === 'student' && createPortal(

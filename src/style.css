@@ -129,7 +129,9 @@ button:disabled { opacity: .5; cursor: default; }
 .lec-brand { font: 32px 'Instrument Serif', serif; color: #16253c; text-align: center; margin: 8px 0 32px; }
 .lec-nav { padding: 15px 18px; border-radius: 13px; font-weight: 500; }
 .lec-nav2 { padding: 15px 18px 0px; border-radius: 13px; font-weight: 500; }
+.lec-nav2 { display: flex; align-items: center; gap: 14px; }
 .lec-nav.active { background: white; color: #23386c; font-weight: 600; }
+.lec-nav { display: flex; align-items: center; gap: 10px; }
 .lec-session { margin-top: auto; border-left: 2px solid #4dd4cd; padding-left: 14px; font-size: 20px; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px; }
 .lec-session small, .lec-class small { display: block; font-size: 13px; }
 .lec-class { background: white; border-radius: 13px; padding: 14px; margin: 24px 0 16px; font-size: 14px; line-height: 1.7; }
@@ -178,4 +180,87 @@ button:disabled { opacity: .5; cursor: default; }
 .lec-insight { background: #ffffff99; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
 .lec-insight b { display: block; color: #394982; }
 .lecturer .lecture-toggle { right: 24px; }
+
+.lec-side { gap: 8px; padding: 22px 12px; background: #f7fbff66; border-color: #ffffff9c; box-shadow: 0 2px 8px #2a46651d, inset 0 1px 0 #ffffff9e; }
+.lec-side .lec-brand { margin: 0; padding: 3px 10px 28px; font: 400 33px/1.25 'Instrument Serif', Georgia, serif; color: #1d2d42; }
+.lec-side .lec-nav, .lec-side .lec-nav2 { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; white-space: nowrap; }
+.lec-side .lec-nav.active { margin-bottom: 0; background: #fff; color: #1d2d42; font-weight: 700; box-shadow: 0 2px 8px #2a46651d, inset 0 1px 0 #ffffff9e; }
+.lec-side .lec-nav2 { opacity: .65; }
+.lec-side .lec-session { padding: 8px 10px; border-left: 2px solid #63c9bd; font-size: 12px; font-weight: 700; }
+.lec-side .lec-session small { font-size: 12px; font-weight: 400; }
+.lecturer .lec-side .lec-end { min-height: 44px; height: auto; border-radius: 12px; font-size: 14px; }
+
 @media (max-width: 1100px) { .lecturer { display: flex; flex-direction: column; gap: 16px; padding-top: 60px; } .lecturer > * { flex: none; } .lec-side { min-height: 0; } .lec-session { margin-top: 0; } .lec-stage { height: 520px; } .lec-clock { margin-top: 0; } }
+
+.lecture-panel { width: min(320px, calc(100vw - 36px)); padding: 20px; border-radius: 16px; scrollbar-width: thin; }
+.lecture-panel form { gap: 14px; }
+.lecture-panel label { gap: 6px; font-size: 13px; font-weight: 600; }
+.lecture-panel input:not([type="file"]), .lecture-panel select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #dce3f3; border-radius: 10px; }
+.lecture-panel input[type="file"] { width: 100%; font-weight: 400; }
+.lecture-panel input[type="file"]::file-selector-button { margin-right: 10px; padding: 8px 12px; font: inherit; border: 1px solid #dce3f3; border-radius: 8px; background: white; cursor: pointer; }
+.lecture-panel button { min-height: 40px; border-radius: 10px; }
+.lecture-panel form button { background: #333c77; border-color: #333c77; color: white; font-weight: 600; }
+.lecture-panel h3 { margin: 24px 0 8px; font-size: 14px; }
+.lecture-panel ul { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; margin: 0 0 16px; padding: 0; list-style: none; scrollbar-width: thin; }
+.lecture-panel li button { width: 100%; padding: 8px 12px; text-align: left; font-size: 14px; overflow-wrap: anywhere; }
+
+@media (min-width: 1101px) {
+  .lecturer { padding-top: 68px; grid-template-columns: 184px minmax(0, 1fr); grid-template-rows: 161px minmax(0, 1fr); gap: 0 20px; }
+  .lecturer:has(.lec-thumb) { grid-template-columns: 184px minmax(0, 1fr) 320px; }
+  .lec-side { margin-top: -52px; }
+  .lec-stage { grid-column: 2; grid-row: 1 / 3; height: 100%; }
+  .lec-carousel { grid-column: 2; grid-row: 1; align-self: start; margin-top: 12px; z-index: 4; pointer-events: none; }
+  .lec-carousel > * { pointer-events: auto; }
+  .lec-slot { flex-basis: 130px; }
+  .lec-slot:nth-child(4) { flex-basis: 180px; }
+  .lec-page { box-sizing: border-box; padding: 180px 24px 16px 90px; }
+  .lec-page canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .lecturer:not(:has(.lec-thumb)) .lec-carousel, .lecturer:not(:has(.lec-thumb)) .lec-right { display: none; }
+
+  .lec-right { grid-column: 3; grid-row: 1 / 3; gap: 12px; }
+  .lec-clock { align-self: flex-end; margin: 0; padding: 4px 10px; background: white; border-radius: 10px; }
+  .lec-right .lec-queue { margin: 0; padding: 18px; max-height: none; background: white; }
+  .lec-right .live-presenter-controls { flex: none; gap: 8px; font-size: 13px; }
+  .lec-right .live-presenter-controls select { width: 100%; max-width: 100%; padding: 8px 10px; border: 1px solid #dce3f3; border-radius: 10px; background: white; }
+  .lec-right .live-presenter-controls output { align-self: flex-start; padding: 4px 10px; border-radius: 20px; background: #e7f8f2; color: #12856c; font-weight: 700; }
+  .lec-right .lecturer-questions { flex: 1; overflow: auto; }
+  .lec-right .lecturer-questions h2 { font-size: 24px; }
+  .lecturer .lec-right .question-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+  .lecturer .lec-right .question-actions button { min-height: 38px; border: 1px solid #dce3f3; border-radius: 10px; font-size: 13px; }
+  .lecturer .lec-right .question-actions button:first-child { background: #333c77; border-color: #333c77; color: white; }
+  .lec-right .lecturer-questions > p:not([role]) { margin: 0; padding: 28px 12px; text-align: center; font-size: 13px; color: #5d6987; border: 1px dashed #d5def0; border-radius: 12px; }
+  .lec-right .lecturer-questions article { flex: none; font-size: 13px; }
+}
+
+@media (min-width: 1101px) {
+  .lecturer:has(.lec-thumb) { padding-top: 16px; }
+  .lecturer:has(.lec-thumb) .lec-side { margin-top: 0; }
+  .lecturer:has(.lec-thumb) .lec-carousel { margin-top: 8px; }
+  .lecturer:has(.lec-thumb) .lec-right { padding-top: 52px; }
+  .lecturer .lec-right article .question-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .lecturer .lec-right article .question-actions button { min-height: 32px; padding: 4px 2px; font-size: 11px; white-space: nowrap; }
+}
+
+@media (max-width: 1100px) {
+  .lec-side { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; }
+  .lec-side .lec-brand { padding: 0 8px; font-size: 26px; }
+  .lec-side .lec-nav.active { margin: 0; }
+  .lec-side .lec-session { margin: 0 0 0 auto; }
+  .lecturer .lec-side .lec-end { padding: 0 14px; }
+  .lecturer .lec-stage { height: clamp(420px, 70dvh, 620px); }
+  .lec-page { box-sizing: border-box; padding: 12px 12px 12px 70px; }
+  .lec-page canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+  .lec-right { gap: 12px; }
+  .lec-clock { align-self: flex-end; margin: 0; }
+  .lec-right .lec-queue { margin: 0; max-height: none; background: white; }
+  .lec-right .live-presenter-controls select { width: 100%; max-width: 100%; padding: 8px 10px; border: 1px solid #dce3f3; border-radius: 10px; }
+  .lecturer .lec-right .question-actions { gap: 6px; }
+  .lecturer .lec-right .question-actions button { min-height: 36px; border: 1px solid #dce3f3; border-radius: 10px; font-size: 13px; }
+}
+@media (min-width: 1101px) and (max-width: 1300px) {
+  .lecturer { grid-template-columns: 150px minmax(0, 1fr); gap: 0 12px; }
+  .lecturer:has(.lec-thumb) { grid-template-columns: 150px minmax(0, 1fr) 260px; }
+  .lec-side .lec-brand { font-size: 28px; }
+  .lec-side .lec-nav, .lec-side .lec-nav2 { padding: 8px; font-size: 13px; }
+  .lecturer .lec-right article .question-actions button { white-space: normal; }
+}
