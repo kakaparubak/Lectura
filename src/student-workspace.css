@@ -29,11 +29,7 @@
   text-align: center;
 }
 
-.student .lecture-toggle,
-.student-nav-link {
-  width: 100%;
-  text-align: center;
-}
+.student .lecture-toggle { display: flex; align-items: center; gap: 8px; }
 
 .student-session {
   text-align: left;
@@ -52,8 +48,8 @@
   background: transparent;
 }
 .student .lecture-toggle { background: #fff; box-shadow: var(--student-shadow); font-weight: 700; }
-.student .lecture-toggle::before { content: '▷'; margin-right: 9px; }
 .student-nav-link:disabled { opacity: .65; }
+.student-nav-link { display: flex; align-items: center; gap: 8px; }
 .student-session { margin: auto 5px 10px; padding: 8px 10px; border-left: 2px solid var(--student-mint); overflow-wrap: anywhere; }
 .student-session small, .student-session strong { display: block; font-size: 12px; }
 .student-session small { margin-bottom: 4px; }
@@ -216,4 +212,16 @@
   border-radius: 10px;
   line-height: 1;
   margin-bottom: 20px;
+}
+
+.student .question-panel form button { color: white; }
+
+.session-controls { position: relative; }
+.session-close { position: absolute; top: 7px; right: 7px; display: flex; padding: 3px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.session-controls .live-status { min-height: 20px; padding-right: 26px; }
+.session-open { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid #dfe9ef; border-radius: 10px; background: #f7fbff; color: inherit; font-size: 12px; font-weight: 700; }
+
+@media (max-width: 720px) {
+  .student .lecture-toggle { width: auto; margin: 0; }
+  .session-open { position: static; justify-self: end; pointer-events: auto; }
 }

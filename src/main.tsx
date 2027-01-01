@@ -17,7 +17,7 @@ import { useLiveSession } from './live-session';
 import type { LiveSession } from './live-session';
 import './style.css';
 import './student-workspace.css';
-import { ArrowUpRight, Circle, Eraser, MessageCircle, MousePointer2, Pencil, Sparkles, Square, Type } from 'lucide-react';
+import { ArrowUpRight, Circle, Eraser, MessageCircle, MousePointer2, Pencil, Sparkles, Square, Type, ChartSpline, Settings } from 'lucide-react';
 import { useSlideInk } from './slide-ink';
 import { usePersonalBoard } from './personal-board';
 import { allowBoardExit } from './board-navigation';
@@ -116,8 +116,8 @@ function App() {
         canLeave={() => allowBoardExit(personalBoard.dirty, personalBoard.saving, () =>
           window.confirm('Discard unsaved whiteboard changes? Choose Cancel to stay and save them.'))}
         closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined} />
-      <button className="student-nav-link" type="button" disabled>Analytics</button>
-      <button className="student-nav-link" type="button" disabled>Settings</button>
+      <button className="student-nav-link" type="button" disabled><ChartSpline size={14} aria-hidden="true" /> Analytics</button>
+      <button className="student-nav-link" type="button" disabled><Settings size={14} aria-hidden="true" /> Settings</button>
       <div className="student-session"><small>{session || sharedDeck ? 'Session' : 'Student workspace'}</small><strong>{session?.title ?? sharedDeck?.file.name.replace(/\.pdf$/i, '') ?? 'No class joined'}</strong></div>
       {sharedDeck && <button className="student-leave" type="button" onClick={() => setSharedDeck(undefined)}>Leave Class</button>}
     </nav>

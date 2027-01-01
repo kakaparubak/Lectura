@@ -7,6 +7,7 @@ import type { Session } from '../server/sessions';
 import type { Connection, LiveSession } from './live-session';
 import { requestSession as request, SessionError } from './session-api';
 import { COOKIE_SESSION, DemoSession } from './login';
+import { Play } from 'lucide-react';
 
 export const accountSessionsEnabled = import.meta.env.VITE_LECTURA_ACCOUNT_SESSIONS === '1';
 const authUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -205,7 +206,7 @@ export function AccountLectures({ onSession, lecturerView = false, connection, c
   const studentWorkspace = invite ? `?join=${encodeURIComponent(invite)}` : location.pathname;
 
   return <>
-    <button className="lecture-toggle" type="button" aria-expanded={open} aria-controls="lecture-panel" onClick={() => setOpen(!open)}>Lectures</button>
+    <button className="lecture-toggle" type="button" aria-expanded={open} aria-controls="lecture-panel" onClick={() => setOpen(!open)}><Play size={14} aria-hidden="true" /> Lectures</button>
     <aside id="lecture-panel" className="lecture-panel" aria-label="Lecture sessions" hidden={!open}>
       <h2>Lectures</h2>
       {inviteBlocked && <p role="status">This browser is signed in as {account.role === 'lecturer' ? 'Lecturer' : 'Admin'}. To join with code {invite}, open this invitation in a separate browser profile as a Student or Guest.</p>}
