@@ -206,7 +206,11 @@ export function createSessionsHandler({ identity, store, questions, boards, chat
         ...privateHeaders, 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="lecture.pdf"',
         'X-Content-Type-Options': 'nosniff',
       } }) : missing();
-    } catch {
+    } catch (cause) {
+      if (/^\/[^/]+\/(board|chat)$/.test(path) && typeof cause === 'object' && cause !== null &&
+          'code' in cause && (cause.code === 'PGRST202' || cause.code === '42883')) {
+        return error(503, path.endsWith('/board') ? 'Saved whiteboards are not set up on this server.' : 'Chat storage is not set up on this server.');
+      }
       return error(502, 'Session service is unavailable. Try again.');
     }
   };

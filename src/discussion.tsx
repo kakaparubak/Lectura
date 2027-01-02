@@ -6,6 +6,7 @@ import type { Change, Lasso, ProjectorState, Question, Submission } from '../ser
 import type { SessionDeck } from '../server/sessions';
 import type { LiveSession, SlidePosition } from './live-session';
 import { QuestionSlide } from './question-slide';
+import { QuestionPopover } from './question-popover';
 import { requestSession, SessionError } from './session-api';
 
 function useDiscussionPoll<T>(session: LiveSession, path: string, enabled = true) {
@@ -145,7 +146,9 @@ function Projector({ session, target }: { session: LiveSession; target: HTMLElem
   </main>, target);
 }
 
-export function LecturerQuestions({ session, decks, ended }: { session: LiveSession; decks: SessionDeck[]; ended: boolean }) {
+export function LecturerQuestions({ session, decks, ended, open, setOpen }: {
+  session: LiveSession; decks: SessionDeck[]; ended: boolean; open: boolean; setOpen: (open: boolean) => void;
+}) {
   const queue = useDiscussionPoll<Question[]>(session, 'questions');
   const actions = useQuestionAction(session, queue.refresh);
   const [review, setReview] = useState<Question>();
@@ -173,8 +176,8 @@ export function LecturerQuestions({ session, decks, ended }: { session: LiveSess
   }
 
   const questions = queue.value?.filter(question => question.status === 'pending' || question.status === 'unanswered') ?? [];
-  return <section className="lec-queue lecturer-questions" aria-label="Questions Queue">
-    <h2>Questions Queue</h2>
+  return <>
+    <QuestionPopover count={queue.value ? questions.length : undefined} ended={ended} open={open} setOpen={setOpen}>
     <div className="question-actions"><button onClick={openProjector}>Open projector</button>
       <button disabled={actions.busy || ended} onClick={() => void actions.send('projector/live', {})}>Back to LIVE</button></div>
     {(actions.error || queue.error || windowError) && <p role="alert">{actions.error || queue.error || windowError}</p>}
@@ -199,6 +202,7 @@ export function LecturerQuestions({ session, decks, ended }: { session: LiveSess
         </div>}
       </article>;
     })}
+    </QuestionPopover>
     {projector && <Projector session={session} target={projector} />}
-  </section>;
+  </>;
 }

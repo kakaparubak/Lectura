@@ -115,6 +115,7 @@
 }
 .student-actions .ask-ai { background: #d7eeed; border-color: #badfd9; color: #164f49; }
 .board-load { position: absolute; inset: 40% 16px auto; text-align: center; }
+.board-load button + button { margin-inline-start: 8px; }
 .personal-board-save { position: relative; }
 .personal-board-save p { position: absolute; bottom: 100%; right: 0; width: max-content; max-width: min(240px, 75vw); padding: 6px 8px; border-radius: 8px; background: #fbfdff; font-size: 12px; }
 .personal-board-save p:empty { display: none; }
@@ -145,7 +146,20 @@
 }
 .lecturer-help { margin: 0; height: auto; padding: 12px 14px; border: 1px solid #dfe9ef; border-radius: 12px; font-size: 13px; }
 .student .slides:has(.session-controls) { grid-template-columns: minmax(0, 1fr) minmax(0, 246px); align-items: start; gap: 8px; }
-.student .slides:has(.session-controls) > :is(.student-carousel-row, .slide-status) { grid-column: 1; }
+.student .slides:has(.session-controls) > :is(.student-carousel-row, .slide-status, .pdf-download) { grid-column: 1; }
+.pdf-download { position: relative; z-index: 5; justify-self: center; pointer-events: auto; font-size: 12px; }
+.pdf-download summary, .pdf-download-options button {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #dfe9ef;
+  border-radius: 9px; background: #fbfdff; color: var(--student-ink); font: inherit; cursor: pointer;
+}
+.pdf-download summary { list-style: none; }
+.pdf-download summary::-webkit-details-marker { display: none; }
+.pdf-download-options {
+  position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: min(240px, 80vw); padding: 6px; display: grid; gap: 4px;
+  border: 1px solid #dfe9ef; border-radius: 10px; background: #fbfdff; box-shadow: var(--student-shadow);
+}
+.pdf-download-options p { margin: 4px; }
 .session-controls {
   grid-area: 1 / 2; justify-self: end; display: grid; gap: 7px; width: min(246px, 100%); padding: 9px;
   pointer-events: auto; border: 1px solid #dfe9ef; border-radius: 12px; background: #f7fbff; box-shadow: var(--student-shadow);

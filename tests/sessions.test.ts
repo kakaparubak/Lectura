@@ -174,6 +174,21 @@ function fixture(answer?: AskModel, semanticSearch?: SemanticSearch) {
   return { call, config, pageCount: () => uploadedPageCount };
 }
 
+test('missing archive migrations return a feature-specific response without exposing database details', async () => {
+  const { call, config } = fixture();
+  const missing = async () => { throw { code: 'PGRST202', message: 'private database metadata' }; };
+  config.boards!.read = missing;
+  config.chat!.store.read = missing;
+  await call('/join', 'one', { code: 'ABCD23' });
+
+  const board = await call(`/${ids.first}/board`, 'one');
+  expect(board.status).toBe(503);
+  expect(await board.json()).toEqual({ error: 'Saved whiteboards are not set up on this server.' });
+  const chat = await call(`/${ids.first}/chat`, 'one');
+  expect(chat.status).toBe(503);
+  expect(await chat.json()).toEqual({ error: 'Chat storage is not set up on this server.' });
+});
+
 test('personal board snapshots survive End and are scoped to the authenticated Student and session', async () => {
   const { call } = fixture();
   const first = `/${ids.first}/board`;
