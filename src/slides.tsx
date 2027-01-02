@@ -9,6 +9,7 @@ import type { Connection, LiveSession, SlidePosition } from './live-session';
 import { useSessionDeck } from './live-session';
 import { StudentDiscussion } from './discussion';
 import { LectureChat } from './lecture-chat';
+import { PdfDownload } from './pdf-download';
 import { SlideInk } from './slide-ink';
 import type { SlideInkStore } from './slide-ink';
 import type { ComponentProps, CSSProperties } from 'react';
@@ -49,7 +50,7 @@ export function Slides({ sharedDeck, ...workspace }: SlideWorkspace & { sharedDe
     event.currentTarget.value = '';
   }} /></label>;
   return <section className="slides" aria-label="Lecture slides">
-    {file ? <Deck key={`${sharedDeck?.id ?? 'local'}:${file.name}:${file.lastModified}:${file.size}`} inkPrefix={JSON.stringify([sharedDeck?.id, file.name, file.lastModified, file.size])} file={file} picker={picker} shared={sharedDeck} {...workspace} /> : picker}
+    {file ? <Deck key={`${sharedDeck?.id ?? 'local'}:${file.name}:${file.lastModified}:${file.size}`} inkPrefix={JSON.stringify([sharedDeck?.id, file.name, file.lastModified, file.size])} file={file} picker={picker} shared={sharedDeck} allowDownload {...workspace} /> : picker}
   </section>;
 }
 
@@ -74,7 +75,7 @@ export function SessionSlides({ session, position, connection, actions, lecturer
 
   const liveLabel = position && `${liveDeck?.name ?? 'Deck'} · Slide ${position.page}`;
   return <><section className="slides" aria-label="Lecture slides">
-    {opened.file && viewing && deck && <Deck key={deck.id} inkPrefix={JSON.stringify([session.id, deck.id])} file={opened.file} {...workspace}
+    {opened.file && viewing && deck && <Deck key={deck.id} inkPrefix={JSON.stringify([session.id, deck.id])} file={opened.file} allowDownload={session.role === 'student'} {...workspace}
       controlled={{ page: viewing.page, change: page => navigate({ deck_id: deck.id, page }),
         live: connected && position.deck_id === deck.id ? position.page : undefined }} />}
     {deck && !opened.file && (opened.error ? <p className="slide-status" role="alert">{opened.error} <button onClick={opened.retry}>Retry</button></p> : <p className="slide-status" role="status">Opening {deck.name}…</p>)}
@@ -114,7 +115,7 @@ function ExpandedSlide({ deck, page, slideKey, ink, toolbar, close }: Pick<Slide
   </section>;
 }
 
-function Deck({ file, picker, shared, stage, ink, inkPrefix, toolbar, onViewed, controlled }: SlideWorkspace & { file: File; picker?: React.ReactNode; inkPrefix: string; shared?: LectureDeck; controlled?: {page: number; change: (page: number) => void; live?: number} }) {
+function Deck({ file, picker, shared, stage, ink, inkPrefix, toolbar, onViewed, controlled, allowDownload }: SlideWorkspace & { file: File; picker?: React.ReactNode; inkPrefix: string; shared?: LectureDeck; allowDownload: boolean; controlled?: {page: number; change: (page: number) => void; live?: number} }) {
   const [deck, setDeck] = useState<PDFDocumentProxy>();
   const [failed, setFailed] = useState(false);
   const [manualPage, setManualPage] = useState(shared?.live.page ?? 1);
@@ -164,7 +165,8 @@ function Deck({ file, picker, shared, stage, ink, inkPrefix, toolbar, onViewed, 
     }).then(pdf => { if (!cancelled && pdf) setDeck(pdf); }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; if (task) void task.destroy().catch(() => undefined); };
   }, [file]);
-  if (failed) return <>{picker}<p className="slide-status" role="alert">Could not open this PDF.</p></>;
+  const download = allowDownload && <PdfDownload file={file} deck={deck} ink={ink} prefix={inkPrefix} />;
+  if (failed) return <>{picker}<p className="slide-status" role="alert">Could not open this PDF.</p>{download}</>;
   if (!deck) return <>{picker}<p className="slide-status" role="status">Opening PDF…</p></>;
   const nearby = [-2, -1, 0, 1, 2].map(offset => ({ offset, page: viewing + offset }));
   return <>
@@ -180,6 +182,7 @@ function Deck({ file, picker, shared, stage, ink, inkPrefix, toolbar, onViewed, 
       </div>
       <button className="student-page-arrow" type="button" aria-label="Next slide" disabled={viewing === deck.numPages} onClick={() => browse(viewing + 1)}>›</button>
     </div>
+    {download}
     {!controlled && <div className="slide-controls">
       {!controlled && !ended && <button type="button" onClick={() => setManualPage(jumpPage)} disabled={jumpPage === viewing}>Jump to live</button>}
       {shared && !ended && <label className="follow-control"><input type="checkbox" checked={following} onChange={e => { setManualPage(viewing); setFollowing(e.target.checked); }} /> Auto-follow</label>}

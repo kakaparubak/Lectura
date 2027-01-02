@@ -121,11 +121,11 @@ button:disabled { opacity: .5; cursor: default; }
 
 
 /* ===== TAMBAHAN: halaman dosen ===== */
-.lecturer { display: grid; grid-template-columns: 182px minmax(0, 1fr) minmax(300px, 407px); grid-template-rows: 161px minmax(0, 1fr); gap: 0 25px; height: 100dvh; padding: 16px; overflow: auto; font-family: 'Manrope Variable', system-ui, sans-serif; color: #30425e; background: linear-gradient(150deg, #eaefff 10%, #dde9fa 47%, #cff2ed 83%); }
+.lecturer { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 16px; height: 100dvh; padding: 16px; overflow: auto; font-family: 'Manrope Variable', system-ui, sans-serif; color: #30425e; background: linear-gradient(150deg, #eaefff 10%, #dde9fa 47%, #cff2ed 83%); }
 .lecturer button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .lecturer button:disabled { opacity: .4; cursor: default; }
 .lec-side, .lec-queue { background: #ffffff66; border: 1px solid #ffffffdb; border-radius: 20px; box-shadow: 2px 4px 14px #283a6433; backdrop-filter: blur(12px); }
-.lec-side { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 4px; padding: 12px; min-height: 600px; }
+.lec-side { display: flex; flex-direction: column; gap: 4px; padding: 12px; min-width: 0; }
 .lec-brand { font: 32px 'Instrument Serif', serif; color: #16253c; text-align: center; margin: 8px 0 32px; }
 .lec-nav { padding: 15px 18px; border-radius: 13px; font-weight: 500; }
 .lec-nav2 { padding: 15px 18px 0px; border-radius: 13px; font-weight: 500; }
@@ -136,19 +136,20 @@ button:disabled { opacity: .5; cursor: default; }
 .lec-session small, .lec-class small { display: block; font-size: 13px; }
 .lec-class { background: white; border-radius: 13px; padding: 14px; margin: 24px 0 16px; font-size: 14px; line-height: 1.7; }
 .lecturer .lec-end { background: #fceef0; border: 1px solid #f7dce4; color: #9c3048; border-radius: 17px; height: 52px; font-weight: 600; }
-.lec-carousel { grid-column: 2 / 4; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.lec-carousel { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 4px 12px 10px; }
 .lec-slot { flex: 0 1 174px; display: grid; justify-items: center; gap: 6px; min-width: 0; }
 .lec-slot:nth-child(4) { flex-basis: 236px; }
 .lecturer .lec-thumb { width: 100%; padding: 0; background: white; border: 1px solid #dae1f8; border-radius: 10px; overflow: hidden; line-height: 0; }
 .lecturer .lec-thumb.d0 { border: 2px solid #4dd4cd; }
 .lec-thumb.d1 { opacity: .65; } .lec-thumb.d2 { opacity: .44; transform: scale(.8); }
-.lec-thumb canvas { width: 100%; }
+.lec-thumb canvas { width: 100%; max-height: 112px; object-fit: contain; }
 .lec-live { background: #e7f8f2; color: #12856c; border-radius: 20px; padding: 4px 11px; font-size: 11px; font-weight: 700; }
 .lecturer .lec-arrow { width: 34px; height: 30px; margin: 0 12px; border-radius: 11px; background: #ffffff80; box-shadow: 1px 2px 4px #0003; }
-.lec-stage { position: relative; height: min(527px, 100%); min-height: 420px; background: white; border: 1px solid #e0e3fd; border-radius: 16px; overflow: hidden; }
+.lec-stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 420px; background: white; border: 1px solid #e0e3fd; border-radius: 20px; }
+.lec-surface { position: relative; isolation: isolate; flex: 1; min-height: 280px; overflow: hidden; border-radius: 0 0 20px 20px; }
 .lec-page, .lec-draw { position: absolute; inset: 0; }
-.lec-page { display: flex; align-items: center; justify-content: center; transform-origin: 0 0; }
-.lec-page canvas { max-width: 100%; max-height: 100%; }
+.lec-page { display: flex; align-items: center; justify-content: center; transform-origin: 0 0; padding: 14px 22px 16px 78px; }
+.lec-page canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 .lecturer .excalidraw .layer-ui__wrapper, .lecturer .excalidraw .App-bottom-bar { display: none; }
 .lec-empty { position: absolute; top: 45%; left: 50%; transform: translateX(-50%); z-index: 3; display: grid; gap: 8px; text-align: center; }
 .lec-tools, .lec-zoom { position: absolute; z-index: 3; display: flex; gap: 5px; padding: 7px; background: white; border: 1px solid #d0e9e6; border-radius: 15px; box-shadow: 0 8px 24px #333d7b1f; }
@@ -157,8 +158,16 @@ button:disabled { opacity: .5; cursor: default; }
 .lecturer .lec-tools button[aria-pressed="true"] { background: #4dd4cd; color: white; }
 .lec-zoom { left: 90px; bottom: 14px; align-items: center; }
 .lec-zoom output { width: 52px; text-align: center; font-size: 13px; }
-.lec-right { display: flex; flex-direction: column; min-height: 0; }
-.lec-clock { margin: -26px 8px 8px; text-align: right; }
+.lec-topbar { position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid #edf0f7; }
+.lec-live-controls, .lec-workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.lec-workspace-actions { margin-inline-start: auto; flex-wrap: nowrap; }
+.lec-deck-control { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; min-width: 0; }
+.lec-deck-control span { flex: none; }
+.lec-deck-control select { width: clamp(115px, 24vw, 245px); min-width: 0; max-width: 100%; padding: 7px 8px; border: 1px solid #dfe7ef; border-radius: 9px; background: white; color: inherit; font: inherit; }
+.lec-live-status, .lec-clock { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; background: #f3f6fa; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.lec-live-status[data-live='true'] { background: #e7f8f2; color: #14755f; }
+.lec-clock { font-variant-numeric: tabular-nums; }
+.lec-live-error { flex-basis: 100%; margin: 0; color: #9c3048; font-size: 12px; }
 /* .lec-queue { padding: 15px; max-height: 610px; overflow: auto; display: grid; gap: 12px; } */
 .lec-queue { padding: 15px; max-height: 610px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .lec-list { display: grid; align-content: start; gap: 12px; min-height: 0; overflow: auto; }
@@ -166,6 +175,33 @@ button:disabled { opacity: .5; cursor: default; }
 .lec-queue h2 { margin: 0; font: 400 32px 'Instrument Serif', serif; color: #172842; }
 .lec-queue header span { background: white; border-radius: 12px; padding: 2px 10px; font-size: 12px; color: #333c77; }
 .lecturer .lec-queue header button { margin-left: auto; width: 30px; height: 30px; border-radius: 8px; background: #f4f5fe; }
+.lecturer-question-popover { position: fixed; z-index: 6; right: 16px; bottom: 16px; }
+.lecturer .questions-trigger {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 13px; border-radius: 12px;
+  border: 1px solid #dfe9ef; background: #fbfdff; color: #172842; font-size: 13px; font-weight: 750;
+  box-shadow: 0 3px 12px #283a6426;
+}
+.lecturer .questions-trigger:hover, .lecturer .questions-trigger[aria-expanded='true'] { background: #e3f4f1; }
+.questions-trigger svg, .questions-heading svg { flex: none; color: #333c77; }
+.questions-count {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 20px;
+  background: #e2f5f3; color: #30425e; font-size: 11px; white-space: nowrap;
+}
+.questions-count::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #58cdc6; }
+.lecturer-question-popover .lecturer-questions {
+  position: absolute; inset: auto 0 calc(100% + 8px) auto; width: min(350px, calc(100vw - 32px));
+  height: min(570px, calc(100dvh - 85px)); max-height: none; background: #fbfdff; border-color: #dfe9ef;
+}
+.questions-heading { display: flex; align-items: center; gap: 8px; }
+.lecturer-question-popover .lecturer-questions h2 { font-size: 24px; }
+.lecturer .lecturer-questions header > button { display: grid; place-items: center; flex: none; border: 1px solid #dce3f3; background: white; }
+.lecturer .lecturer-questions .question-actions { gap: 6px; }
+.lecturer .lecturer-questions .question-actions button { min-height: 36px; border-radius: 10px; font-size: 13px; }
+.lecturer-questions .lec-list > p:not([role]) {
+  padding: 20px 10px; text-align: center; color: #5d6987; border: 1px dashed #d5def0; border-radius: 12px;
+}
+.lecturer-questions article { min-width: 0; overflow-wrap: anywhere; }
+.lecturer-question-popover :focus-visible { outline: 2px solid #205c72; outline-offset: 2px; }
 .lec-tabs { display: flex; border-bottom: 1px solid #e2f5f3; }
 .lecturer .lec-tabs button { background: none; padding: 8px 14px; border-bottom: 3px solid transparent; }
 .lecturer .lec-tabs button[aria-pressed="true"] { border-color: #a4cbe3; font-weight: 600; }
@@ -179,18 +215,72 @@ button:disabled { opacity: .5; cursor: default; }
 .lecturer .lec-actions button:first-child { background: #333c77; color: white; }
 .lec-insight { background: #ffffff99; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
 .lec-insight b { display: block; color: #394982; }
-.lecturer .lecture-toggle { right: 24px; }
+.lec-lecture-menu { position: relative; }
+.lecturer .lec-lecture-menu .lecture-toggle {
+  position: static; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px;
+  min-height: 38px; border: 1px solid #dfe7ef; border-radius: 10px; background: #fbfdff;
+  font-size: 13px; font-weight: 700; color: #23386c;
+}
+.lecturer .lec-lecture-menu .lecture-toggle:hover, .lecturer .lec-lecture-menu .lecture-toggle[aria-expanded='true'] { background: #eff3ff; }
+.lec-lecture-menu .lecture-panel {
+  position: absolute; inset: calc(100% + 8px) 0 auto auto; width: min(360px, calc(100vw - 32px));
+  max-height: min(690px, calc(100dvh - 150px)); padding: 14px; overscroll-behavior: contain;
+}
+.lecture-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.lecture-panel-header h2 { margin: 0; }
+.lecture-panel .lecture-icon-button { display: grid; align-items: center; justify-items: center; width: 34px; min-height: 34px; flex: none; padding: 0; border: 1px solid #dfe7ef; background: white; }
+.lecture-panel .lecture-icon-button:hover { background: #eff3ff; }
+.lecture-current-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lecture-current-heading strong { min-width: 0; overflow-wrap: anywhere; font-size: 15px; color: #172842; }
+.lecture-state { flex: none; padding: 3px 7px; border-radius: 20px; background: #e7f8f2; color: #14755f; font-size: 11px; font-weight: 700; }
+.lecture-state[data-ended='true'] { background: #eef1f6; color: #5d6987; }
+.lecture-join-code { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
+.lecture-join-code output { font: 700 15px ui-monospace, monospace; letter-spacing: .08em; color: #23386c; }
+.lecture-invite { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; }
+.lecture-panel .lecture-invite button { height: 40px; }
+.lecture-participants { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.lecture-participants button { margin-inline-start: auto; }
+.lecturer .lecture-panel .lecture-current { padding: 12px; border: 1px solid #e3eaf1; border-radius: 12px; background: #f9fbfe; gap: 10px; }
+.lecturer .lecture-panel .lecture-new, .lecture-add-deck summary {
+  display: flex; align-items: center; gap: 6px; width: 100%; font-size: 13px; font-weight: 700;
+}
+.lecturer .lecture-panel .lecture-new { margin-bottom: 10px; padding: 7px 10px; background: #eff3ff; color: #23386c; }
+.lecture-create { padding-bottom: 12px; }
+.lecture-add-deck summary { padding: 5px 0; list-style: none; cursor: pointer; }
+.lecture-add-deck summary::-webkit-details-marker { display: none; }
+.lecture-add-deck form { margin-top: 8px; }
+.lecturer .lecture-panel .lecture-end-action { min-height: 34px; padding: 7px 10px; background: #fff1f1; color: #9c3048; }
+.lecturer .lecture-panel h3 { margin: 14px 0 7px; }
+.lecturer .lecture-panel ul { max-height: none; overflow: visible; margin-bottom: 10px; }
+.lecture-panel li button { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lecture-panel li button svg { flex: none; }
+.lecture-panel li button[aria-current='true'] { background: #e7f8f2; color: #14755f; font-weight: 700; }
+.lecturer .lecture-panel .lecture-sign-out { background: white; padding: 6px 9px; font-size: 12px; }
+.lecture-panel-feedback { margin: 0 0 9px; font-size: 13px; overflow-wrap: anywhere; }
+.lecture-panel-feedback[role='alert'] { color: #9c3048; }
+.lecturer :is(.lec-topbar, .lec-lecture-menu) :focus-visible { outline: 2px solid #205c72; outline-offset: 2px; }
 
 .lec-side { gap: 8px; padding: 22px 12px; background: #f7fbff66; border-color: #ffffff9c; box-shadow: 0 2px 8px #2a46651d, inset 0 1px 0 #ffffff9e; }
 .lec-side .lec-brand { margin: 0; padding: 3px 10px 28px; font: 400 33px/1.25 'Instrument Serif', Georgia, serif; color: #1d2d42; }
 .lec-side .lec-nav, .lec-side .lec-nav2 { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; white-space: nowrap; }
 .lec-side .lec-nav.active { margin-bottom: 0; background: #fff; color: #1d2d42; font-weight: 700; box-shadow: 0 2px 8px #2a46651d, inset 0 1px 0 #ffffff9e; }
 .lec-side .lec-nav2 { opacity: .65; }
+.lec-side:has(.lecture-sidebar-popover) { position: relative; z-index: 6; }
+.lecture-sidebar-slot { position: relative; }
+.lecture-sidebar-slot:empty { display: none; }
+.lecturer .lecture-sidebar-trigger { width: 100%; background: transparent; text-align: start; }
+.lecturer .lecture-sidebar-trigger[aria-expanded='true'],
+.lecturer .lecture-sidebar-trigger:hover { background: white; color: #1d2d42; box-shadow: 0 2px 8px #2a46651d; }
+.lecturer .lecture-sidebar-popover {
+  position: absolute; inset: 0 auto auto calc(100% + 16px); width: min(360px, calc(100vw - 36px));
+  max-height: min(490px, calc(100dvh - 290px)); overscroll-behavior: contain;
+}
+.lecture-sidebar-popover .lecture-create { padding-bottom: 0; }
+.lecture-sidebar-slot :focus-visible { outline: 2px solid #205c72; outline-offset: -2px; }
 .lec-side .lec-session { padding: 8px 10px; border-left: 2px solid #63c9bd; font-size: 12px; font-weight: 700; }
 .lec-side .lec-session small { font-size: 12px; font-weight: 400; }
 .lecturer .lec-side .lec-end { min-height: 44px; height: auto; border-radius: 12px; font-size: 14px; }
 
-@media (max-width: 1100px) { .lecturer { display: flex; flex-direction: column; gap: 16px; padding-top: 60px; } .lecturer > * { flex: none; } .lec-side { min-height: 0; } .lec-session { margin-top: 0; } .lec-stage { height: 520px; } .lec-clock { margin-top: 0; } }
 
 .lecture-panel { width: min(320px, calc(100vw - 36px)); padding: 20px; border-radius: 16px; scrollbar-width: thin; }
 .lecture-panel form { gap: 14px; }
@@ -204,63 +294,24 @@ button:disabled { opacity: .5; cursor: default; }
 .lecture-panel ul { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; margin: 0 0 16px; padding: 0; list-style: none; scrollbar-width: thin; }
 .lecture-panel li button { width: 100%; padding: 8px 12px; text-align: left; font-size: 14px; overflow-wrap: anywhere; }
 
-@media (min-width: 1101px) {
-  .lecturer { padding-top: 68px; grid-template-columns: 184px minmax(0, 1fr); grid-template-rows: 161px minmax(0, 1fr); gap: 0 20px; }
-  .lecturer:has(.lec-thumb) { grid-template-columns: 184px minmax(0, 1fr) 320px; }
-  .lec-side { margin-top: -52px; }
-  .lec-stage { grid-column: 2; grid-row: 1 / 3; height: 100%; }
-  .lec-carousel { grid-column: 2; grid-row: 1; align-self: start; margin-top: 12px; z-index: 4; pointer-events: none; }
-  .lec-carousel > * { pointer-events: auto; }
-  .lec-slot { flex-basis: 130px; }
-  .lec-slot:nth-child(4) { flex-basis: 180px; }
-  .lec-page { box-sizing: border-box; padding: 180px 24px 16px 90px; }
-  .lec-page canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
-  .lecturer:not(:has(.lec-thumb)) .lec-carousel, .lecturer:not(:has(.lec-thumb)) .lec-right { display: none; }
-
-  .lec-right { grid-column: 3; grid-row: 1 / 3; gap: 12px; }
-  .lec-clock { align-self: flex-end; margin: 0; padding: 4px 10px; background: white; border-radius: 10px; }
-  .lec-right .lec-queue { margin: 0; padding: 18px; max-height: none; background: white; }
-  .lec-right .live-presenter-controls { flex: none; gap: 8px; font-size: 13px; }
-  .lec-right .live-presenter-controls select { width: 100%; max-width: 100%; padding: 8px 10px; border: 1px solid #dce3f3; border-radius: 10px; background: white; }
-  .lec-right .live-presenter-controls output { align-self: flex-start; padding: 4px 10px; border-radius: 20px; background: #e7f8f2; color: #12856c; font-weight: 700; }
-  .lec-right .lecturer-questions { flex: 1; overflow: auto; }
-  .lec-right .lecturer-questions h2 { font-size: 24px; }
-  .lecturer .lec-right .question-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
-  .lecturer .lec-right .question-actions button { min-height: 38px; border: 1px solid #dce3f3; border-radius: 10px; font-size: 13px; }
-  .lecturer .lec-right .question-actions button:first-child { background: #333c77; border-color: #333c77; color: white; }
-  .lec-right .lecturer-questions > p:not([role]) { margin: 0; padding: 28px 12px; text-align: center; font-size: 13px; color: #5d6987; border: 1px dashed #d5def0; border-radius: 12px; }
-  .lec-right .lecturer-questions article { flex: none; font-size: 13px; }
-}
-
-@media (min-width: 1101px) {
-  .lecturer:has(.lec-thumb) { padding-top: 16px; }
-  .lecturer:has(.lec-thumb) .lec-side { margin-top: 0; }
-  .lecturer:has(.lec-thumb) .lec-carousel { margin-top: 8px; }
-  .lecturer:has(.lec-thumb) .lec-right { padding-top: 52px; }
-  .lecturer .lec-right article .question-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  .lecturer .lec-right article .question-actions button { min-height: 32px; padding: 4px 2px; font-size: 11px; white-space: nowrap; }
-}
-
-@media (max-width: 1100px) {
+@media (max-width: 850px) {
+  .lecturer { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding-bottom: 72px; }
   .lec-side { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; }
+  .lec-side:has(.lecture-sidebar-popover) { backdrop-filter: none; }
+  .lecturer .lecture-sidebar-popover { position: fixed; inset: 14px auto auto 14px; max-height: calc(100dvh - 86px); }
   .lec-side .lec-brand { padding: 0 8px; font-size: 26px; }
   .lec-side .lec-nav.active { margin: 0; }
   .lec-side .lec-session { margin: 0 0 0 auto; }
   .lecturer .lec-side .lec-end { padding: 0 14px; }
-  .lecturer .lec-stage { height: clamp(420px, 70dvh, 620px); }
-  .lec-page { box-sizing: border-box; padding: 12px 12px 12px 70px; }
-  .lec-page canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
-  .lec-right { gap: 12px; }
-  .lec-clock { align-self: flex-end; margin: 0; }
-  .lec-right .lec-queue { margin: 0; max-height: none; background: white; }
-  .lec-right .live-presenter-controls select { width: 100%; max-width: 100%; padding: 8px 10px; border: 1px solid #dce3f3; border-radius: 10px; }
-  .lecturer .lec-right .question-actions { gap: 6px; }
-  .lecturer .lec-right .question-actions button { min-height: 36px; border: 1px solid #dce3f3; border-radius: 10px; font-size: 13px; }
+  .lec-surface { min-height: clamp(290px, 52dvh, 520px); }
+  .lec-topbar { padding: 10px; }
+  .lec-carousel { padding-inline: 4px; gap: 4px; }
+  .lecturer .lec-arrow { flex: none; width: 28px; margin: 0 4px; }
+  .lec-page { padding: 10px 10px 10px 68px; }
+  .lec-lecture-menu .lecture-panel { position: fixed; inset: 12px 12px auto auto; max-height: calc(100dvh - 85px); }
 }
-@media (min-width: 1101px) and (max-width: 1300px) {
+@media (min-width: 851px) and (max-width: 1100px) {
   .lecturer { grid-template-columns: 150px minmax(0, 1fr); gap: 0 12px; }
-  .lecturer:has(.lec-thumb) { grid-template-columns: 150px minmax(0, 1fr) 260px; }
   .lec-side .lec-brand { font-size: 28px; }
   .lec-side .lec-nav, .lec-side .lec-nav2 { padding: 8px; font-size: 13px; }
-  .lecturer .lec-right article .question-actions button { white-space: normal; }
 }

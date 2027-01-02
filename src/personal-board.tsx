@@ -17,7 +17,8 @@ const fingerprint = (elements: Elements) => elements.filter(element => !element.
 export function usePersonalBoard(session?: LiveSession) {
   const path = session && `/${session.id}/board`;
   const token = session?.token;
-  const [loaded, setLoaded] = useState<{ path: string; token: string; state?: BoardState; error?: string }>();
+  const [loaded, setLoaded] = useState<{ path: string; token: string; state?: BoardState; error?: string; canUseTemporary?: boolean }>();
+  const [temporary, setTemporary] = useState(false);
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -31,6 +32,7 @@ export function usePersonalBoard(session?: LiveSession) {
   useEffect(() => {
     const controller = new AbortController();
     setLoaded(undefined);
+    setTemporary(false);
     setSaving(false);
     setDirty(false);
     setSaveError('');
@@ -43,8 +45,11 @@ export function usePersonalBoard(session?: LiveSession) {
       saved.current = changed.current = fingerprint(elements);
       const files = board.snapshot?.files as ReturnType<Board['getFiles']> | undefined;
       setLoaded({ path, token, state: { revision: board.revision, initialData: { elements, files, scrollToContent: elements.length > 0 } } });
-    }).catch(() => {
-      if (!controller.signal.aborted) setLoaded({ path, token, error: 'Could not load your whiteboard.' });
+    }).catch(cause => {
+      if (controller.signal.aborted) return;
+      const canUseTemporary = !(cause instanceof SessionError && [401, 403, 404].includes(cause.status));
+      setLoaded({ path, token, canUseTemporary,
+        error: cause instanceof SessionError ? cause.message : 'Could not load your whiteboard. Try again.' });
     });
     return () => {
       controller.abort();
@@ -54,14 +59,14 @@ export function usePersonalBoard(session?: LiveSession) {
   }, [path, token, retry]);
 
   useEffect(() => {
-    if (!dirty || !current?.state) return;
+    if (!dirty || (!current?.state && !temporary)) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, current?.state]);
+  }, [dirty, current?.state, temporary]);
 
   function observe(elements: Elements) {
-    if (!current?.state) return;
+    if (!current?.state && !temporary) return;
     changed.current = fingerprint(elements);
     setDirty(changed.current !== saved.current);
   }
@@ -99,5 +104,10 @@ export function usePersonalBoard(session?: LiveSession) {
     }
   }
 
-  return { current, dirty, saving, conflict, saveError, observe, save, retry: () => setRetry(value => value + 1) };
+  return { current, dirty, saving, conflict, saveError, observe, save, temporary: temporary && !!current?.error,
+    useTemporary: () => {
+      saved.current = changed.current = '';
+      setTemporary(true);
+    },
+    retry: () => setRetry(value => value + 1) };
 }

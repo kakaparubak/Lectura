@@ -71,7 +71,7 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
     } catch (cause) {
       if (!request.signal.aborted) {
         if (cause instanceof SessionError && [401, 403, 404].includes(cause.status)) setChat(undefined);
-        setError('Could not load your chat history. Try again.');
+        setError(cause instanceof SessionError ? cause.message : 'Could not load your chat history. Try again.');
       }
     } finally {
       if (controller.current === request) {
@@ -149,7 +149,7 @@ export function LectureChat({ session, decks, viewing, open, setOpen }: {
           {first !== undefined && first > 1 && <button className="chip" type="button" disabled={!!busy} onClick={() => void refresh(first)}>Older messages</button>}
           <button className="chip" type="button" disabled={!!busy} onClick={() => void refresh()}>Refresh chat</button>
         </div>}
-        {chat && !chat.available && <p role="status">Ask AI is unavailable on this server. You can still read your chat history.</p>}
+        {chat && !chat.available && <p role="status">An AI model hasn’t been configured for this server. You can still read your chat history.</p>}
         {chat?.turns.map(turn => <article key={turn.id} className="chat-turn">
           <p><strong>You</strong><br />{turn.question}</p>
           <p className="message"><strong>{turn.kind === 'general' ? 'General knowledge' :

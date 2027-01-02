@@ -7,6 +7,17 @@ type Scene = ReturnType<Board['getSceneElements']>;
 type SceneEntry = { elements: Scene; files: ReturnType<Board['getFiles']>; revision: string; timer?: ReturnType<typeof setTimeout> };
 const sceneWidth = 960;
 
+export async function renderSlideInk({ elements, files }: Pick<SceneEntry, 'elements' | 'files'>, aspect: number) {
+  const svg = await exportToSvg({ elements, files, exportPadding: 0, appState: { exportBackground: false } });
+  // Excalidraw crops to the elements. Restore the slide coordinate space.
+  const [x, y] = getCommonBounds(elements);
+  const height = sceneWidth / aspect;
+  svg.setAttribute('viewBox', `${-x} ${-y} ${sceneWidth} ${height}`);
+  svg.setAttribute('width', String(sceneWidth));
+  svg.setAttribute('height', String(height));
+  return new XMLSerializer().serializeToString(svg);
+}
+
 export function useSlideInk() {
   const scenes = useRef(new Map<string, SceneEntry>());
   const [previews, setPreviews] = useState<Record<string, string>>({});
@@ -24,15 +35,9 @@ export function useSlideInk() {
     }
     // Save the scene immediately, but coalesce redraws during a stroke or drag.
     scene.timer = setTimeout(() => {
-      void exportToSvg({ elements, files, exportPadding: 0, appState: { exportBackground: false } }).then((svg: SVGSVGElement) => {
+      void renderSlideInk(scene, aspect).then(svg => {
         if (scenes.current.get(key) !== scene) return;
-        // Excalidraw exports a tight crop. Reframe it in PDF coordinates before scaling the thumbnail.
-        const [x, y] = getCommonBounds(elements);
-        const height = sceneWidth / aspect;
-        svg.setAttribute('viewBox', `${-x} ${-y} ${sceneWidth} ${height}`);
-        svg.setAttribute('width', String(sceneWidth));
-        svg.setAttribute('height', String(height));
-        setPreviews(previous => ({ ...previous, [key]: `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}` }));
+        setPreviews(previous => ({ ...previous, [key]: `data:image/svg+xml,${encodeURIComponent(svg)}` }));
       }).catch((error: unknown) => console.warn('Could not render slide annotation preview', error));
     }, 80);
   }

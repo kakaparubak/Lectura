@@ -7,18 +7,27 @@ import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { AccountLectures, accountSessionsEnabled } from './account-lectures';
+import type { LecturePanelControl } from './account-lectures';
 import { useLiveSession, useSessionDeck } from './live-session';
 import type { Connection, LiveSession } from './live-session';
 import { LecturerQuestions } from './discussion';
+import { QuestionPopover } from './question-popover';
+import { LectureSidebarPopovers } from './lecture-sidebar';
+import type { LectureLibraryPanel, LectureSidebarControl } from './lecture-sidebar';
 import type { LiveState } from '../server/lectures';
-import { ChartSpline, Play, Settings } from 'lucide-react';
+import { ChartSpline, Clock, Library, Play, Settings } from 'lucide-react';
 
 export type LectureDeck = { id: string; file: File; live: LiveState; readLive: (signal: AbortSignal) => Promise<LiveState>; advance: (page: number) => Promise<LiveState>; end: () => Promise<void> };
 
 type Lecture = { id: string; title: string; closed_at: string | null; code?: string | null };
 
-function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, closedAt: string) => void }) {
-  const [open, setOpen] = useState(false);
+function PrivateLectures({ onDeck, onEnded, panel, sidebar }: {
+  onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, closedAt: string) => void;
+  panel?: LecturePanelControl; sidebar?: LectureSidebarControl;
+}) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = panel?.open ?? localOpen;
+  const setOpen = panel?.setOpen ?? setLocalOpen;
   const [role, setRole] = useState('student');
   const [key, setKey] = useState('');
   const [account, setAccount] = useState('');
@@ -54,6 +63,11 @@ function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
       end: () => closeLecture(lecture),
     });
     setSelected(lecture);
+    if (sidebar && role === 'lecturer') {
+      setOpen(false);
+      sidebar.setOpen('new-lecture', false);
+      sidebar.setOpen('history', false);
+    }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,8 +90,24 @@ function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
     onEnded?.(ended.id, ended.closed_at);
   }
 
+  const sidebarLibrary = account && role === 'lecturer' && sidebar;
+  const sessionForm = <form className={role === 'lecturer' ? 'lecture-create' : undefined} onSubmit={submit}>
+    {role === 'lecturer' ? <>
+      <label>Lecture title<input name="title" required maxLength={120} /></label>
+      <label>Lecture PDF<input name="deck" type="file" required accept="application/pdf,.pdf" /></label>
+    </> : <label>Join code<input name="code" required maxLength={6} minLength={6} autoCapitalize="characters" /></label>}
+    <button disabled={busy}>{role === 'lecturer' ? 'Create lecture' : 'Join lecture'}</button>
+  </form>;
+  const history = <>
+    {items.length === 0 ? <p>No lectures yet.</p> : <ul>{items.map(item => <li key={item.id}>
+      <button className="lecture-history-item" disabled={busy} type="button" aria-label={`Open ${item.title}`}
+        aria-current={selected?.id === item.id ? 'true' : undefined} onClick={() => void run(() => openDeck(item))}>
+        {item.title}{item.closed_at ? ' (ended)' : ''}</button>
+    </li>)}</ul>}
+  </>;
   return <>
-    <button className="lecture-toggle" type="button" aria-label="Lectures" aria-expanded={open} aria-controls="lecture-panel" onClick={() => setOpen(!open)}>Lectures</button>
+    {sidebarLibrary && <LectureSidebarPopovers sidebar={sidebarLibrary} create={sessionForm} history={history} error={error} />}
+    <button className="lecture-toggle" type="button" aria-expanded={open} aria-controls="lecture-panel" onClick={() => setOpen(!open)}><Library size={16} aria-hidden="true" /> Lectures</button>
     <aside id="lecture-panel" className="lecture-panel" aria-label="Lecture sessions" hidden={!open}>
       <h2>Lectures</h2>
       {!account ? <form onSubmit={signIn}>
@@ -85,22 +115,13 @@ function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
         <label>Test account key<input type="password" required value={key} onChange={e => setKey(e.target.value)} autoComplete="off" /></label>
         <button disabled={busy}>Continue</button>
       </form> : <>
-        <form onSubmit={submit}>
-          {role === 'lecturer' ? <>
-            <label>Lecture title<input name="title" required maxLength={120} /></label>
-            <label>Lecture PDF<input name="deck" type="file" required accept="application/pdf,.pdf" /></label>
-          </> : <label>Join code<input name="code" required maxLength={6} minLength={6} autoCapitalize="characters" /></label>}
-          <button disabled={busy}>{role === 'lecturer' ? 'Create lecture' : 'Join lecture'}</button>
-        </form>
+        {!sidebarLibrary && sessionForm}
         {selected && <div className="lecture-current">
           <p>{selected.title}</p>
           {selected.closed_at ? <span>Ended</span> : selected.code && <output>Join code: {selected.code}</output>}
           {role === 'lecturer' && !selected.closed_at && <button disabled={busy} type="button" onClick={() => void run(() => closeLecture(selected))}>Close lecture</button>}
         </div>}
-        <h3>History</h3>
-        {items.length === 0 ? <p>No lectures yet.</p> : <ul>{items.map(item => <li key={item.id}>
-          <button disabled={busy} type="button" aria-label={`Open ${item.title}`} onClick={() => void run(() => openDeck(item))}>{item.title}{item.closed_at ? ' (ended)' : ''}</button>
-        </li>)}</ul>}
+        {!sidebarLibrary && <><h3>History</h3>{history}</>}
         <button disabled={busy} type="button" onClick={() => { setAccount(''); setItems([]); setSelected(undefined); setError(''); onDeck(undefined); }}>Sign out</button>
       </>}
       {error && <p role="alert">{error}</p>}
@@ -110,15 +131,17 @@ function PrivateLectures({ onDeck, onEnded }: { onDeck: (deck?: LectureDeck) => 
 
 
 
-export function Lectures({ onDeck, onEnded, onSession, lecturerView, connection, closed, canLeave }: {
+export function Lectures({ onDeck, onEnded, onSession, lecturerView, connection, closed, canLeave, panel, sidebar }: {
   onDeck: (deck?: LectureDeck) => void; onEnded?: (id: string, at: string) => void;
   onSession: (session?: LiveSession) => void; lecturerView?: boolean; connection?: Connection;
   closed?: { id: string; at: string };
   canLeave?: () => boolean;
+  panel?: LecturePanelControl;
+  sidebar?: LectureSidebarControl;
 }) {
   return accountSessionsEnabled
-    ? <AccountLectures onSession={onSession} lecturerView={lecturerView} connection={connection} closed={closed} canLeave={canLeave} />
-    : <PrivateLectures onDeck={onDeck} onEnded={onEnded} />;
+    ? <AccountLectures onSession={onSession} lecturerView={lecturerView} connection={connection} closed={closed} canLeave={canLeave} panel={panel} sidebar={sidebar} />
+    : <PrivateLectures onDeck={onDeck} onEnded={onEnded} panel={panel} sidebar={sidebar} />;
 }
 
 // TAMBAHAN 2: halaman dosen (Lecturer Workspace)
@@ -176,9 +199,11 @@ export function LecturerWorkspace() {
   const [zoom, setZoom] = useState(1);
   const [seconds, setSeconds] = useState(0);
   const [questions, setQuestions] = useState(samples);
+  const [activePanel, setActivePanel] = useState<'lectures' | 'questions' | LectureLibraryPanel | null>(accountSessionsEnabled ? 'lectures' : null);
+  const [newLectureSlot, setNewLectureSlot] = useState<HTMLDivElement | null>(null);
+  const [historySlot, setHistorySlot] = useState<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]>('All');
   const [selected, setSelected] = useState<number | null>(null);
-  const [queueOpen, setQueueOpen] = useState(true);
   const notes = useRef(new Map<number, ReturnType<Api['getSceneElements']>>());
   const liveNotes = useRef(new Map<string, ReturnType<Api['getSceneElements']>>());
   const liveShown = useRef<{ session: string; slide: string } | undefined>(undefined);
@@ -259,25 +284,57 @@ export function LecturerWorkspace() {
   const visible = questions.filter(q => tab === 'Resolved' ? q.done : !q.done && (tab === 'All' || q.slide === page));
   const activeId = visible.find(q => q.id === selected)?.id ?? visible[0]?.id;
   const clock = [seconds / 3600, seconds / 60 % 60, seconds % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
+  const questionsOpen = activePanel === 'questions';
+  const openQuestions = (value: boolean) => setActivePanel(current => value ? 'questions' : current === 'questions' ? null : current);
+  const openLectures = (value: boolean) => setActivePanel(current => value ? 'lectures' : current === 'lectures' ? null : current);
+  const librarySidebar: LectureSidebarControl = {
+    newLecture: newLectureSlot,
+    history: historySlot,
+    active: activePanel === 'new-lecture' || activePanel === 'history' ? activePanel : null,
+    setOpen: (panel, open) => setActivePanel(current => open ? panel : current === panel ? null : current),
+  };
 
   return <main className="lecturer" aria-label="Lectura lecturer workspace">
     <nav className="lec-side">
       <p className="lec-brand">Lectura</p>
+      <div className="lecture-sidebar-slot" ref={setNewLectureSlot} />
       <span className="lec-nav active"><Play size={14} aria-hidden="true" /> Live Session</span>
       <span className="lec-nav2"><ChartSpline size={14} aria-hidden="true" /> Analytics</span>
+      <div className="lecture-sidebar-slot" ref={setHistorySlot} />
       <span className="lec-nav2"><Settings size={14} aria-hidden="true" /> Settings</span>
       <div className="lec-session"><small>Live session</small>{activeFile ? activeFile.name.replace(/\.pdf$/i, '') : 'No lecture yet'}</div>
       {!accountSessionsEnabled && <div className="lec-class">● LQ01<br />Data Structures<small>30 students (sample)</small></div>}
       <button type="button" className="lec-end" onClick={() => {
         if (privateDeck) { if (canPresent && window.confirm('End this lecture permanently?')) void privateMutation(privateDeck.end); return; }
-        const toggle = document.querySelector<HTMLButtonElement>('.lecture-toggle');
-        if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+        openLectures(true);
       }}>{accountSessionsEnabled ? 'Manage session' : '□ End Class'}</button>
       {privateDeck?.live.closed_at && <p role="status">Class ended</p>}
       {privateError && <p role="alert">{privateError}</p>}
     </nav>
 
-    <section className="lec-carousel" aria-label="Slides">
+    <section className="lec-stage" aria-label="Slide and whiteboard">
+      <div className="lec-topbar" aria-label="Presentation controls">
+        <div className="lec-live-controls">
+          {live.position && <label className="lec-deck-control"><span>Live deck</span><select aria-label="Live deck" value={live.position.deck_id} disabled={!canPresent} onChange={event => {
+            void live.setLive({ deck_id: event.currentTarget.value, page: 1 });
+          }}>{live.position.decks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+          {session && <output className="lec-live-status" data-live={live.connection === 'connected' && !live.position?.closed_at}>
+            {live.position?.closed_at ? 'Ended' : live.connection === 'connected' ? `LIVE · Slide ${page}` :
+              live.connection === 'reconnecting' ? `Reconnecting${liveDeck ? ` · Slide ${page}` : ''}` :
+                live.connection === 'unavailable' ? 'Session unavailable' : 'Connecting…'}
+          </output>}
+          {live.writeError && <p className="lec-live-error" role="alert">{live.writeError}</p>}
+        </div>
+        <div className="lec-workspace-actions">
+          <span className="lec-clock" aria-label="Elapsed time"><Clock size={15} aria-hidden="true" /> {clock}</span>
+          <div className="lec-lecture-menu">
+            <Lectures onDeck={setPrivateDeck} onEnded={(id, at) => setPrivateDeck(current => current?.id === id ? { ...current, live: { ...current.live, closed_at: at } } : current)} onSession={setSession}
+              lecturerView connection={live.connection} closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined}
+              sidebar={librarySidebar} panel={{ open: activePanel === 'lectures', setOpen: openLectures }} />
+          </div>
+        </div>
+      </div>
+    {deck && <section className="lec-carousel" aria-label="Slides">
       {deck && <>
         <button type="button" className="lec-arrow" aria-label="Previous slide" disabled={!canPresent || page === 1} onClick={() => go(page - 1)}>‹</button>
         {[-2, -1, 0, 1, 2].map(offset => {
@@ -288,9 +345,9 @@ export function LecturerWorkspace() {
         })}
         <button type="button" className="lec-arrow" aria-label="Next slide" disabled={!canPresent || page === deck.numPages} onClick={() => go(page + 1)}>›</button>
       </>}
-    </section>
+    </section>}
 
-    <section className="lec-stage" aria-label="Slide and whiteboard">
+    <div className="lec-surface">
       <div className="lec-page" ref={slideLayer}>{deck && <Page key={page} deck={deck} page={page} />}</div>
       <div className="lec-draw">
         <Excalidraw excalidrawAPI={setBoard} initialData={{ appState: { viewBackgroundColor: 'transparent' } }}
@@ -321,24 +378,11 @@ export function LecturerWorkspace() {
         <output>{Math.round(zoom * 100)}%</output>
         <button type="button" aria-label="Zoom in" onClick={() => changeZoom(0.1)}>+</button>
       </div>
+    </div>
     </section>
-
-    <aside className="lec-right">
-      <p className="lec-clock">◷ {clock}</p>
-      {session && <div className="lec-queue live-presenter-controls">
-        {live.position && <label>Live deck <select aria-label="Live deck" value={live.position.deck_id} disabled={!canPresent} onChange={event => {
-          void live.setLive({ deck_id: event.currentTarget.value, page: 1 });
-        }}>{live.position.decks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-        <output>{live.position?.closed_at ? 'Ended' : live.connection === 'connected' ? `LIVE · Slide ${page}` :
-          live.connection === 'reconnecting' ? `Reconnecting${liveDeck ? ` · Last known: ${liveDeck.name} · Slide ${page}` : ''}` :
-            live.connection === 'unavailable' ? 'Session unavailable' : 'Connecting…'}</output>
-        {live.writeError && <p role="alert">{live.writeError}</p>}
-      </div>}
-      {session && <LecturerQuestions key={session.id} session={session} decks={live.position?.decks ?? []} ended={!!live.position?.closed_at} />}
-      {!accountSessionsEnabled && <div className="lec-queue">
-        <header><h2>Question Queue</h2><span>● {open.length} new</span>
-          <button type="button" aria-label="Collapse question queue" aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}>{queueOpen ? '⌃' : '⌄'}</button></header>
-        {queueOpen && <>
+    {session && <LecturerQuestions key={session.id} session={session} decks={live.position?.decks ?? []} ended={!!live.position?.closed_at}
+      open={questionsOpen} setOpen={openQuestions} />}
+    {!accountSessionsEnabled && <QuestionPopover count={open.length} open={questionsOpen} setOpen={openQuestions}>
           <div className="lec-tabs">{tabs.map(name => <button type="button" key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}{name === 'All' && ` (${open.length})`}</button>)}</div>
           <div className="lec-list">
               {visible.map(q => <article key={q.id} className={!q.done && activeId === q.id ? 'active' : ''} onClick={() => setSelected(q.id)}>
@@ -352,10 +396,6 @@ export function LecturerWorkspace() {
               {visible.length === 0 && <p>{tab === 'From This Slide' ? 'No question from this slide' : 'No questions here.'}</p>}
           </div>
           <div className="lec-insight"><b>AI Insight (sample)</b>Several students are asking about traversal orders.</div>
-        </>}
-      </div>}
-    </aside>
-    <Lectures onDeck={setPrivateDeck} onEnded={(id, at) => setPrivateDeck(current => current?.id === id ? { ...current, live: { ...current.live, closed_at: at } } : current)} onSession={setSession} lecturerView connection={live.connection}
-      closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined} />
+    </QuestionPopover>}
   </main>;
 }

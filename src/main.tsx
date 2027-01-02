@@ -114,7 +114,8 @@ function App() {
       <div className="student-brand">Lectura</div>
       <Lectures onDeck={setSharedDeck} onSession={setSession} connection={live.connection}
         canLeave={() => allowBoardExit(personalBoard.dirty, personalBoard.saving, () =>
-          window.confirm('Discard unsaved whiteboard changes? Choose Cancel to stay and save them.'))}
+          window.confirm(personalBoard.temporary ? 'Discard your temporary whiteboard?' :
+            'Discard unsaved whiteboard changes? Choose Cancel to stay and save them.'))}
         closed={session && live.position?.closed_at ? { id: session.id, at: live.position.closed_at } : undefined} />
       <button className="student-nav-link" type="button" disabled><ChartSpline size={14} aria-hidden="true" /> Analytics</button>
       <button className="student-nav-link" type="button" disabled><Settings size={14} aria-hidden="true" /> Settings</button>
@@ -130,13 +131,14 @@ function App() {
     <div className="student-content">
     <div className="student-stage">
       <div className="board" aria-label="Whiteboard">
-        {(!personalSession || personalBoard.current?.state) && <Excalidraw key={boardKey}
+        {(!personalSession || personalBoard.current?.state || personalBoard.temporary) && <Excalidraw key={boardKey}
           initialData={personalBoard.current?.state?.initialData}
           excalidrawAPI={api => setBoard({ key: boardKey, api })}
           onChange={(elements, state) => { setTool(state.activeTool.type); personalBoard.observe(elements); }} />}
-        {personalSession && !personalBoard.current?.state && <div className="board-load">
+        {personalSession && !personalBoard.current?.state && !personalBoard.temporary && <div className="board-load">
           <p role="status">{personalBoard.current?.error ?? 'Loading your whiteboard…'}</p>
           {personalBoard.current?.error && <button type="button" onClick={personalBoard.retry}>Retry</button>}
+          {personalBoard.current?.canUseTemporary && <button type="button" onClick={personalBoard.useTemporary}>Use temporary whiteboard</button>}
         </div>}
         <div className="student-board-tools" role="toolbar" aria-label="Whiteboard tools">
           {boardTools.map(([name, icon, label]) => <button type="button" key={name} title={label} aria-label={label} aria-pressed={tool === name} disabled={!board} onClick={() => board?.setActiveTool({ type: name })}>{icon}</button>)}
@@ -144,6 +146,12 @@ function App() {
       </div>
       <div ref={setSlideStage} className="student-slide-layer" />
       <div className="student-actions" role="group" aria-label="Help">
+        {personalBoard.temporary && <div className="personal-board-save">
+          <p role="status">Temporary whiteboard · Changes aren’t saved</p>
+          <button type="button" onClick={() => {
+            if (!personalBoard.dirty || window.confirm('Discard temporary changes and reload your saved whiteboard?')) personalBoard.retry();
+          }}>Retry saved whiteboard</button>
+        </div>}
         {personalSession && personalBoard.current?.state && <div className="personal-board-save">
           <p role="status">{personalBoard.saveError || (personalBoard.saving ? 'Saving…' : personalBoard.dirty ? 'Unsaved changes' :
             personalBoard.current.state.revision > 0 ? 'Saved' : '')}</p>
